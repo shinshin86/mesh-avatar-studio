@@ -161,6 +161,23 @@ curl -X POST http://127.0.0.1:5173/__live/lighting \
   -d '{"preset": 2}'
 ```
 
+## Export images and video
+
+Open **Export images and video** below **Lighting** in the Studio preview. Choose an output
+height, background, and expression. The export uses the current pose sliders, overlays,
+lighting, and mouth movement settings.
+
+- **PNG** downloads one image. **Export all 8 expressions (ZIP)** downloads one PNG per expression.
+  Both support transparent, green, white, and custom backgrounds.
+- **WebM** records at 30 or 60 fps. Choose idle animation, a built-in motion, kana lip sync,
+  or a local audio file up to 60 seconds. Audio export includes the audio track. Use **Cancel**
+  to stop an export and discard the unfinished file.
+
+The browser renders and encodes all media locally. It does not upload the avatar, audio, or
+exports. Video export requires browser support for recording WebM. Chrome and Edge can record
+with transparency, which also requires a player or editor that supports WebM alpha. Use a
+solid background for broader playback compatibility.
+
 ## Live and streaming
 
 Two pages served by the development server (`npm run dev`):

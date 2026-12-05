@@ -1,4 +1,5 @@
 import { LipSyncSettings } from './LipSyncSettings';
+import { MediaExport } from './MediaExport';
 import { LightingControls, LightHandle, lightingText } from '../lighting/Controls';
 import { loadLighting, saveLighting } from '../lighting/storage';
 import { useEffect, useRef, useState } from 'react';
@@ -200,6 +201,8 @@ export function Preview({ projectKey, rig, assets, lipSync, onLipSyncChange, has
         <summary><Icon name="light" />{lightingText[language].title}{lighting.enabled && <span className="lighting-on">ON</span>}</summary>
         <LightingControls value={lighting} onChange={setLighting} language={language} />
       </details>
+      <MediaExport projectKey={projectKey} rig={rig} assets={assets} lighting={lighting} shownOverlays={shownOverlays}
+        lipSync={lipSync} parameters={parameters} motions={avatar.current?.motions} ready={status === 'ready'} />
     </section>
   );
 }

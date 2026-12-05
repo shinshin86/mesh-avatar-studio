@@ -285,6 +285,7 @@ main:has(.stale) .editor-panel, main:has(.stale) .parts-panel { height: calc(100
 .audio-lip-advanced audio, .audio-lip-advanced input[type="file"] { width: 100%; min-width: 0; }
 .audio-lip-advanced small { color: var(--muted); font-size: 11px; line-height: 1.5; }
 @media (min-width: 1200px) {
+  .preview-panel:has(.media-export-section:not([open])) { max-height: inherit; overflow-y: auto; scrollbar-width: thin; }
   .preview-panel:has(#lip-tab[aria-selected="true"]) { display: flex; flex-direction: column; max-height: inherit; }
   .preview-panel:has(#lip-tab[aria-selected="true"]) > .panel-title,
   .preview-panel:has(#lip-tab[aria-selected="true"]) > .lighting-preview,
@@ -295,7 +296,30 @@ main:has(.stale) .editor-panel, main:has(.stale) .parts-panel { height: calc(100
   .preview-panel:has(#lip-tab[aria-selected="true"]) > .lighting-section { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   .preview-panel:has(#lip-tab[aria-selected="true"]) > .lip-sync { flex: 1 1 auto; }
   .preview-panel:has(#lip-tab[aria-selected="true"]) > .lighting-section:not([open]) { flex-shrink: 0; }
+  .preview-panel:has(#lip-tab[aria-selected="true"]) > .media-export-section { flex-shrink: 0; }
+  .preview-panel:has(#lip-tab[aria-selected="true"]):has(.media-export-section[open]) { max-height: none; }
 }
+
+.media-export-section { border-top: 1px solid var(--line); }
+.media-export-section > summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; padding: 7px 16px; font-weight: 600; }
+.media-export-section > summary::before { content: '▸'; }
+.media-export-section[open] > summary::before { content: '▾'; }
+.media-export-controls { display: grid; gap: 10px; padding: 2px 16px 14px; font-size: 12px; }
+.media-export-controls fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.media-export-controls legend { font-weight: 600; padding: 0 0 6px; }
+.media-export-controls fieldset:has(legend) { border-top: 1px solid var(--line); padding-top: 4px; }
+.media-export-controls fieldset:has(legend) legend { padding-right: 8px; }
+.media-export-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.media-export-settings label { min-width: 0; display: grid; gap: 4px; align-content: start; }
+.media-export-settings select, .media-export-settings input { width: 100%; min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); }
+.media-export-settings input[type="color"] { min-height: 27px; padding: 2px; }
+.media-export-full { grid-column: 1 / -1; }
+.media-export-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.media-export-actions button { padding: 5px 8px; }
+.media-export-hint { margin: 0; color: var(--muted); font-size: 11px; }
+.media-export-hint[role="alert"] { color: #a12828; }
+.media-export-progress { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.media-export-progress progress { flex: 1; min-width: 0; accent-color: var(--accent); }
 
 .preview-tools[hidden] { display: none; }
 .overlay-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
