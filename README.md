@@ -150,10 +150,13 @@ and speaks; avatars without them look the same as before.
 
 ## Share your avatar
 
-Choose **Export .mavatar** in the editor to download one file containing the saved rig,
-built layers, drawn expressions and avatar metadata. **Include source image** is on by
+Open **Export** in the Studio header and choose the **.mavatar** tab to download one file
+containing the saved rig, built layers, drawn expressions and avatar metadata. **Include source image** is on by
 default so the recipient can edit it in Studio. If you have unsaved edits, use **Save and
-export**; changed outlines need a layer rebuild first. Read-only views export the original files.
+export**. If you change outlines, rebuild the layers first. Read-only views export the original files.
+
+Use **Images & video** in the same menu to download a PNG, a ZIP of all eight expressions,
+or a WebM video. See [media export settings](docs/reference.md#export-images-and-video).
 
 In **Open project**, choose **Import .mavatar** or drop the file there. Studio creates a new
 folder under `projects/`, using a new name if one already exists. Import requires `npm run dev`

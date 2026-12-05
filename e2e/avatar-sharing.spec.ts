@@ -60,6 +60,21 @@ test('source-free import renders in playback-only mode and a bad path dropped in
   await expect(page.getByRole('button', { name: 'Save rig', exact: true })).toBeDisabled();
   await expect(page.locator('.editor-panel')).toHaveCount(0);
   await expect(page.getByTestId('preview')).toBeVisible();
+  await page.getByTestId('idle-toggle').click();
+  await expect(page.getByTestId('idle-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('preview-status')).toHaveAttribute('data-state', 'ready');
+  const exportMenu = page.getByTestId('export-menu');
+  await exportMenu.locator('summary').click();
+  await exportMenu.getByTestId('export-tab-media').click();
+  const panel = exportMenu.getByTestId('media-export-panel');
+  await expect(panel.getByRole('button', { name: 'Export all 8 expressions (ZIP)', exact: true })).toBeEnabled();
+  await expect(panel.getByRole('button', { name: 'Export WebM', exact: true })).toBeEnabled();
+  const [downloadedPng] = await Promise.all([
+    page.waitForEvent('download'), panel.getByRole('button', { name: 'Export PNG', exact: true }).click(),
+  ]);
+  expect(downloadedPng.suggestedFilename()).toMatch(/-neutral\.png$/);
+  expect((await readFile((await downloadedPng.path())!)).subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+  await exportMenu.locator('summary').press('Escape');
   await page.locator('.open-menu > summary').click();
   await expect(page.getByTestId(`project-${name}`)).toContainText('Playback only');
   const bad = zipSync({ ...unzipSync(bytes), '../escape.txt': new Uint8Array([1]) }, { level: 0 });

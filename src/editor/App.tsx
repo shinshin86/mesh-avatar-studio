@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import fixture from 'virtual:sample-rig';
 import { EditorCanvas } from './EditorCanvas';
 import { setAt } from './model';
-import { type Rig, type LipSyncSettings, parseRig, validateRig } from 'mesh-avatar';
-import { Preview } from './Preview';
+import { DEFAULT_LIGHTING, type Rig, type LipSyncSettings, parseRig, validateRig } from 'mesh-avatar';
+import { Preview, type PreviewExportContext } from './Preview';
 import { RigHistory, downloadRig } from './history';
 import { openProjectFolder, saveLipSync, openLocalProject, renameProject, RenameError, copySample, localProjects, projectAction, sampleImagesAvailable, sampleSourceUrl, repositoryContext, runProjectJob, ProjectJobError, importAvatar, exportAvatar, type ProjectJob, type LocalProject, type LocalProjectEntry } from './project';
 import { ExportAvatar, ImportAvatar } from './AvatarTransfer';
@@ -51,6 +51,7 @@ function Workspace() {
   const objectUrls = useRef<string[]>([]);
   const [sourceUrl, setSourceUrl] = useState('');
   const [assets, setAssets] = useState<Record<string, string> | undefined>(undefined);
+  const [previewExport, setPreviewExport] = useState<PreviewExportContext>();
   const [projects, setProjects] = useState<LocalProjectEntry[] | null>(null);
   const [localProject, setLocalProject] = useState<LocalProject | null>(null);
   const [pickedName, setPickedName] = useState('');
@@ -386,6 +387,9 @@ function Workspace() {
   };
   const playbackOnly = localProject?.hasSource === false;
   const busy = job !== null || opening || archiveBusy;
+  const projectKey = localProject?.name ?? (pickedName || 'sample-miko-qipao');
+  const currentPreview = previewExport?.projectKey === projectKey && previewExport.assets === assets && previewExport.rig === rig
+    ? previewExport : undefined;
   const dirty = JSON.stringify(rig) !== savedRig || JSON.stringify(lipSync) !== savedLipSync;
   const writable = !!localProject && !localProject.readOnly && !playbackOnly;
   const importFile = async (file: File) => {
@@ -411,10 +415,9 @@ function Workspace() {
         await projectAction(localProject!, 'rig', history.present); setSavedRig(snapshot);
         if (lipSync) { await saveLipSync(localProject!, lipSync); setSavedLipSync(JSON.stringify(lipSync)); }
       }
-      const name = localProject?.name ?? (pickedName || 'sample-miko-qipao');
-      const blob = await exportAvatar(name, includeSource, pickedFiles.current, lipSync);
+      const blob = await exportAvatar(projectKey, includeSource, pickedFiles.current, lipSync);
       const url = URL.createObjectURL(blob), link = document.createElement('a');
-      link.href = url; link.download = `${name}.mavatar`; link.click();
+      link.href = url; link.download = `${projectKey}.mavatar`; link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) { setArchiveFeedback({ error: error instanceof Error ? error.message : sharing.failed }); throw error; }
     finally { jobRef.current = null; setArchiveBusy(false); }
@@ -456,7 +459,12 @@ function Workspace() {
             <button onClick={() => { void chooseFile(true); }}>{t.openFolder}</button><button disabled={playbackOnly} onClick={() => { void chooseFile(false); }}>{t.openRig}</button>
           </div>
         </details>
-        <ExportAvatar busy={busy || saving} available={!!rootPath || !!pickedFiles.current} writable={writable} dirty={dirty} stale={changed.length > 0} onExport={exportFile} />
+        <ExportAvatar busy={busy || saving} available={!!rootPath || !!pickedFiles.current} writable={writable} dirty={dirty}
+          stale={changed.length > 0} onExport={exportFile} media={{
+            projectKey, rig, assets, lipSync, lighting: currentPreview?.lighting ?? DEFAULT_LIGHTING,
+            shownOverlays: currentPreview?.shownOverlays ?? [], parameters: currentPreview?.parameters ?? {}, motions: currentPreview?.motions,
+            ready: !!(sourceUrl || assets) && !busy && !saving && currentPreview?.ready === true,
+          }} />
         <button className="icon-button" aria-label={t.save} disabled={saving || busy || playbackOnly} title={`${t.save} · ⌘S`} onClick={() => { void save(); }}><Icon name="save" /></button>
         <span className="toolbar-divider" />
         <button className="icon-button" aria-label={t.undo} title={`${t.undo} · ⌘Z`} disabled={!history.canUndo || busy || playbackOnly} onClick={() => setRig(history.undo())}><Icon name="undo" /></button>
@@ -503,7 +511,8 @@ function Workspace() {
         </div>
       </section>}
       <div className="right-column">
-        <Preview key={localProject?.name ?? (pickedName || 'sample-miko-qipao')} projectKey={localProject?.name ?? (pickedName || 'sample-miko-qipao')} rig={rig} assets={assets} lipSync={lipSync} onLipSyncChange={setLipSync} hasMouthSprites={mouthSprites} onDrawMouth={playbackOnly ? undefined : () => setMouthRequest(value => value + 1)} />
+        <Preview key={projectKey} projectKey={projectKey} rig={rig} assets={assets} lipSync={lipSync} onLipSyncChange={setLipSync}
+          onExportContext={setPreviewExport} hasMouthSprites={mouthSprites} onDrawMouth={playbackOnly ? undefined : () => setMouthRequest(value => value + 1)} />
         {!playbackOnly && <VariantsPanel project={localProject} projectPath={localProject?.relativePath ?? (pickedName ? `<${pickedName}>` : 'samples/miko-qipao')} assets={assets} rootPath={rootPath} busy={busy || saving} stale={changed.length > 0} onRun={runJob} mouthRequest={mouthRequest} onMouthPresence={setMouthSprites} />}
         {!localProject && !pickedName && <details className="panel new-illustration"><summary>{t.newIllustration}</summary><AskAgent newProject rootPath={rootPath} /></details>}
         {!playbackOnly && <aside className="panel inspector" inert={busy}>

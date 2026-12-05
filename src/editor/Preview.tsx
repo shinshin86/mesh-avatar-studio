@@ -7,6 +7,7 @@ import { VOWELS, skippedKanaCharacters } from '../../packages/runtime/src/engine
 import { useI18n } from './i18n';
 import { Icon } from './Icon';
 import { openSampleAvatar } from './project';
+import type { RenderOptions } from './media-export';
 
 const defaults: Record<string, number> = Object.fromEntries(PARAMS.map(p => [p.id, p.def]));
 const sliders = [
@@ -26,12 +27,23 @@ const armSliders = [
 ] as const;
 type Vowel = 'a' | 'i' | 'u' | 'e' | 'o' | 'n';
 type Lip = { kind: 'hold'; vowel: Vowel } | { kind: 'text'; text: string; speed: number; loop: boolean; source: 'user' | 'sample' } | null;
-export function Preview({ projectKey, rig, assets, lipSync, onLipSyncChange, hasMouthSprites, onDrawMouth }: { projectKey: string; rig: Rig; assets?: Record<string, string>; lipSync?: AudioSettings; onLipSyncChange(value: AudioSettings): void; hasMouthSprites: boolean; onDrawMouth?: () => void }) {
+export type PreviewExportContext = Pick<RenderOptions, 'rig' | 'assets' | 'lighting' | 'shownOverlays' | 'parameters'> & {
+  projectKey: string;
+  motions: MeshAvatar['motions'] | undefined;
+  ready: boolean;
+};
+
+export function Preview({ projectKey, rig, assets, lipSync, onLipSyncChange, hasMouthSprites, onDrawMouth, onExportContext }: {
+  projectKey: string; rig: Rig; assets?: Record<string, string>; lipSync?: AudioSettings;
+  onLipSyncChange(value: AudioSettings): void; hasMouthSprites: boolean; onDrawMouth?: () => void;
+  onExportContext(value: PreviewExportContext | undefined): void;
+}) {
   const { t, language } = useI18n();
   const [lighting, setLighting] = useState(() => loadLighting(projectKey));
   const lightRef = useRef(lighting); lightRef.current = lighting;
   const canvas = useRef<HTMLCanvasElement>(null);
   const avatar = useRef<MeshAvatar | null>(null);
+  const loadedFor = useRef<Pick<PreviewExportContext, 'rig' | 'assets'> | undefined>(undefined);
   const [status, setStatus] = useState<'loading' | 'updating' | 'ready' | 'previewError'>('loading');
   const [revision, setRevision] = useState(0);
   const [idle, setIdle] = useState(true);
@@ -72,6 +84,7 @@ export function Preview({ projectKey, rig, assets, lipSync, onLipSyncChange, has
         if (cancelled) { value.destroy(); return; }
         instance = value;
         avatar.current = value;
+        loadedFor.current = { rig, assets };
         value.setLighting(lightRef.current);
         value.setOverlays(shownRef.current);
         const control = controls.current;
@@ -88,7 +101,10 @@ export function Preview({ projectKey, rig, assets, lipSync, onLipSyncChange, has
       cancelled = true;
       clearTimeout(timer);
       instance?.destroy();
-      if (avatar.current === instance) avatar.current = null;
+      if (avatar.current === instance) {
+        avatar.current = null;
+        loadedFor.current = undefined;
+      }
     };
   }, [rig, idle, stress, assets]);
   useEffect(() => {
@@ -131,6 +147,12 @@ export function Preview({ projectKey, rig, assets, lipSync, onLipSyncChange, has
     avatar.current?.setLighting(lighting);
     avatar.current?.advance(0);
   }, [lighting, projectKey]);
+  const exportReady = status === 'ready' && loadedFor.current?.rig === rig && loadedFor.current.assets === assets;
+  const motions = exportReady ? avatar.current?.motions : undefined;
+  useEffect(() => {
+    onExportContext({ projectKey, rig, assets, lighting, shownOverlays, parameters, motions, ready: exportReady });
+  }, [onExportContext, projectKey, rig, assets, lighting, shownOverlays, parameters, motions, exportReady]);
+  useEffect(() => () => onExportContext(undefined), [onExportContext]);
   return (
     <section className="panel preview-panel">
       <div className="panel-title"><h2>{t.preview}</h2><span role="status" data-testid="preview-status" data-state={status}>{t[status]}</span>{tab === 'lip' && <button className="icon-button lip-idle-toggle" aria-label={idle ? t.pause : t.play} title={idle ? t.pause : t.play} data-testid="idle-toggle" aria-pressed={idle} onClick={() => setIdle(current => !current)}><Icon name={idle ? 'pause' : 'play'} /></button>}</div>
