@@ -1,5 +1,5 @@
 const en = {
-  exportTitle: 'Export .mavatar', exportButton: 'Download .mavatar', saveExport: 'Save and export',
+  exportTitle: 'Export', mediaTab: 'Images & video', exportButton: 'Download .mavatar', saveExport: 'Save and export',
   includeSource: 'Include source image', sourceHelp: 'Include the original illustration to edit this avatar in Studio later.',
   savedHelp: 'Exports the saved rig, built layers and drawn expressions.',
   originalHelp: 'Exports the original files. Edits in this read-only view are not included.',
@@ -13,7 +13,7 @@ const en = {
   playbackBadge: 'Playback only', imported: 'Imported:', noSourceHelp: 'Built images remain in the file even when the source image is omitted.',
 };
 const ja: typeof en = {
-  exportTitle: '.mavatar を書き出す', exportButton: '.mavatar をダウンロード', saveExport: '保存して書き出す',
+  exportTitle: '書き出す', mediaTab: '画像と動画', exportButton: '.mavatar をダウンロード', saveExport: '保存して書き出す',
   includeSource: '元画像を含める', sourceHelp: 'あとでStudioで編集する場合は、元のイラストを含めてください。',
   savedHelp: '保存済みの設定・レイヤー画像・目と口の差分画像を書き出します。',
   originalHelp: '元のファイルを書き出します。読み取り専用の画面で加えた編集は含まれません。',
@@ -27,7 +27,7 @@ const ja: typeof en = {
   playbackBadge: '再生専用', imported: '取り込みました:', noSourceHelp: '元画像を含めなくても、レイヤー画像はファイルに残ります。',
 };
 const zh: typeof en = {
-  exportTitle: '导出 .mavatar', exportButton: '下载 .mavatar', saveExport: '保存并导出',
+  exportTitle: '导出', mediaTab: '图像和视频', exportButton: '下载 .mavatar', saveExport: '保存并导出',
   includeSource: '包含原图', sourceHelp: '如需日后在 Studio 中编辑，请包含原始插画。',
   savedHelp: '导出已保存的设置、图层和眼睛、嘴部的差分图像。',
   originalHelp: '导出原始文件，不包含在只读视图中的修改。',

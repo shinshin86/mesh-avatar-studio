@@ -163,7 +163,7 @@ curl -X POST http://127.0.0.1:5173/__live/lighting \
 
 ## Export images and video
 
-Open **Export images and video** below **Lighting** in the Studio preview. Choose an output
+Open **Export** in the Studio header and choose **Images & video**. Select an output
 height, background, and expression. The export uses the current pose sliders, overlays,
 lighting, and mouth movement settings.
 

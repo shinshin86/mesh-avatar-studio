@@ -3,7 +3,7 @@ import type { Language } from './i18n';
 
 export const mediaExportText = {
   en: {
-    title: 'Export images and video', resolution: 'Height', background: 'Background', transparent: 'Transparent',
+    resolution: 'Height', background: 'Background', transparent: 'Transparent',
     green: 'Green screen', white: 'White', custom: 'Custom color', color: 'Background color', expression: 'Expression',
     settings: 'Uses the preview’s pose, overlays, lighting, and lip sync settings.',
     images: 'Images', png: 'Export PNG', zip: 'Export all 8 expressions (ZIP)',
@@ -19,7 +19,7 @@ export const mediaExportText = {
     expressions: { neutral: 'Neutral', smile: 'Smile', shy: 'Shy', surprise: 'Surprise', halfLidded: 'Half-lidded', angry: 'Angry', sad: 'Sad', wink: 'Wink' },
   },
   ja: {
-    title: '画像と動画を書き出す', resolution: '高さ', background: '背景', transparent: '透明',
+    resolution: '高さ', background: '背景', transparent: '透明',
     green: 'グリーンバック', white: '白', custom: '色を指定', color: '背景色', expression: '表情',
     settings: 'プレビューで設定したポーズ、追加レイヤー、照明、口の動きを反映します。',
     images: '画像', png: 'PNGを書き出す', zip: '8つの表情をまとめて保存（ZIP）',
@@ -35,7 +35,7 @@ export const mediaExportText = {
     expressions: { neutral: 'ふつう', smile: '笑顔', shy: '照れ', surprise: '驚き', halfLidded: '半目', angry: '怒り', sad: '悲しみ', wink: 'ウインク' },
   },
   zh: {
-    title: '导出图像和视频', resolution: '高度', background: '背景', transparent: '透明',
+    resolution: '高度', background: '背景', transparent: '透明',
     green: '绿幕', white: '白色', custom: '自定义颜色', color: '背景颜色', expression: '表情',
     settings: '沿用预览中的姿势、叠加图层、光照和口型设置。',
     images: '图像', png: '导出 PNG', zip: '打包全部 8 种表情（ZIP）',
