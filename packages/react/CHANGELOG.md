@@ -1,5 +1,16 @@
 # mesh-avatar-react
 
+## 0.4.0
+
+### Minor Changes
+
+- 8981805: Add optional pointer follow and click, tap, and keyboard reactions, with a cancelable interaction event.
+
+### Patch Changes
+
+- Updated dependencies [8981805]
+  - mesh-avatar-element@0.5.0
+
 ## 0.3.0
 
 ### Minor Changes
