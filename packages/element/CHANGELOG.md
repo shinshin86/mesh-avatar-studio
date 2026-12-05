@@ -1,5 +1,11 @@
 # mesh-avatar-element
 
+## 0.5.0
+
+### Minor Changes
+
+- 8981805: Add optional pointer follow and click, tap, and keyboard reactions, with a cancelable interaction event.
+
 ## 0.4.6
 
 ### Patch Changes
