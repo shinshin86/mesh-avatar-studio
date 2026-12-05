@@ -1,15 +1,23 @@
 import { loadMeshAvatar, parseManifest, type AvatarSource, type MeshAvatar, type LipSyncSettings } from 'mesh-avatar';
 import { DEFAULT_SRC, frameSeconds, parseEmotion, parseExpression, parseFit, parseOverlays, ReadySignal, type Fit } from './attributes.js';
+import { nextReaction, normalizePointer, PointerFollow, tracksPointer } from './interaction.js';
 
 export { DEFAULT_SRC, EMOTIONS } from './attributes.js';
 export type { Emotion, Fit } from './attributes.js';
 export type { AvatarSource, MeshAvatar, LiveExpression, LipSyncSettings, ClothTuning } from 'mesh-avatar';
 
+export interface InteractDetail {
+  motion: string | null;
+  avatar: MeshAvatar;
+}
+
 const STYLE = `
 :host { display: block; position: relative; aspect-ratio: 1 / 1; }
 :host([hidden]) { display: none; }
 canvas { display: block; width: 100%; height: 100%; }
+:host([interactive]) canvas { cursor: pointer; }
 `;
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
 // Server-side rendering has no HTMLElement; the class is defined but never registered there.
 const Base = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement) as typeof HTMLElement;
@@ -19,7 +27,10 @@ const Base = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement) as ty
  * Animation pauses while the element is off screen, the tab is hidden or `paused` is set.
  */
 export class MeshAvatarElement extends Base {
-  static observedAttributes = ['src', 'fit', 'expression', 'emotion', 'paused', 'no-idle', 'label', 'overlays'];
+  static observedAttributes = [
+    'src', 'fit', 'expression', 'emotion', 'paused', 'no-idle', 'label', 'overlays',
+    'follow-pointer', 'interactive', 'hidden',
+  ];
 
   #canvas: HTMLCanvasElement;
   #avatar: MeshAvatar | null = null;
@@ -35,6 +46,10 @@ export class MeshAvatarElement extends Base {
   #voiceLevel: number | null = null;
   #lipSync: LipSyncSettings = {};
   #warned = new Set<string>();
+  #pointer = new PointerFollow();
+  #pointerListeners: AbortController | null = null;
+  #reducedMotion: MediaQueryList | undefined;
+  #lastReaction: string | null = null;
 
   constructor() {
     super();
@@ -73,6 +88,10 @@ export class MeshAvatarElement extends Base {
   set emotion(value: string | null) { if (value === null) this.removeAttribute('emotion'); else this.setAttribute('emotion', value); }
   get paused() { return this.hasAttribute('paused'); }
   set paused(value: boolean) { this.toggleAttribute('paused', value); }
+  get followPointer() { return this.hasAttribute('follow-pointer'); }
+  set followPointer(value: boolean) { this.toggleAttribute('follow-pointer', value); }
+  get interactive() { return this.hasAttribute('interactive'); }
+  set interactive(value: boolean) { this.toggleAttribute('interactive', value); }
   /** Overlay layers to show, such as glasses (the avatar's built/overlays). Kept across loads. */
   get overlays(): string[] { return parseOverlays(this.getAttribute('overlays')); }
   set overlays(names: string[]) { if (names.length) this.setAttribute('overlays', names.join(' ')); else this.removeAttribute('overlays'); }
@@ -134,6 +153,10 @@ export class MeshAvatarElement extends Base {
       this.#canvas.setAttribute('aria-label', value || 'Avatar');
     } else if (name === 'paused') {
       this.#updateLoop();
+    } else if (name === 'follow-pointer' || name === 'hidden') {
+      this.#updatePointer();
+    } else if (name === 'interactive') {
+      this.#updateInteractive();
     } else if (this.#avatar) {
       this.#apply(this.#avatar, name);
     }
@@ -180,7 +203,7 @@ export class MeshAvatarElement extends Base {
       if (this.#voiceLevel !== null) avatar.setVoiceLevel(this.#voiceLevel);
       avatar.setLipSync(this.#lipSync);
       // Hair moves less for people who ask for reduced motion; the avatar itself still moves.
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) avatar.setSwayGain(0.5);
+      if (window.matchMedia?.(REDUCED_MOTION).matches) avatar.setSwayGain(0.5);
       avatar.onMotion(motion => this.dispatchEvent(new CustomEvent('motion', { detail: { id: motion } })));
       avatar.advance(0);
       this.#ready.resolve(avatar);
@@ -200,6 +223,7 @@ export class MeshAvatarElement extends Base {
     this.#stopLoop();
     this.#avatar?.destroy();
     this.#avatar = null;
+    this.#lastReaction = null;
   }
 
   #updateLoop = () => {
@@ -207,22 +231,92 @@ export class MeshAvatarElement extends Base {
     if (run && !this.#raf) {
       this.#previous = performance.now();
       this.#raf = requestAnimationFrame(this.#frame);
+      this.#updatePointer();
     } else if (!run) {
       this.#stopLoop();
     }
   };
 
   #frame = (now: number) => {
+    const frame = this.#raf;
     const seconds = frameSeconds(now, this.#previous);
     this.#previous = now;
+    if (this.#pointerListeners) {
+      const update = this.#reducedMotion?.matches ? this.#pointer.reset() : this.#pointer.step(now, seconds);
+      if (update === 'clear') this.#avatar?.setParameters({});
+      else if (update) this.#avatar?.setParameters(update.parameters, update.weight);
+    }
     this.#avatar?.advance(seconds, 1 / seconds);
-    this.#raf = requestAnimationFrame(this.#frame);
+    // A motion listener can pause, remove or reload the element during advance().
+    if (this.#raf === frame) this.#raf = requestAnimationFrame(this.#frame);
   };
 
   #stopLoop() {
     cancelAnimationFrame(this.#raf);
     this.#raf = 0;
+    this.#updatePointer();
   }
+
+  #updatePointer() {
+    if (!this.#raf || this.hidden || !this.followPointer) {
+      this.#pointerListeners?.abort();
+      this.#pointerListeners = null;
+      this.#reducedMotion = undefined;
+      this.#clearPointer();
+      return;
+    }
+    if (this.#pointerListeners) return;
+    this.#pointerListeners = new AbortController();
+    const { signal } = this.#pointerListeners;
+    this.#reducedMotion = window.matchMedia?.(REDUCED_MOTION);
+    this.#reducedMotion?.addEventListener?.('change', event => {
+      if (event.matches) this.#clearPointer();
+    }, { signal });
+    window.addEventListener('pointermove', this.#movePointer, { signal, capture: true, passive: true });
+    window.addEventListener('pointercancel', this.#releasePointer, { signal, capture: true });
+    window.addEventListener('blur', this.#releasePointer, { signal });
+    document.addEventListener('mouseleave', this.#releasePointer, { signal });
+  }
+
+  #movePointer = (event: PointerEvent) => {
+    if (!tracksPointer(event.pointerType, this.#reducedMotion?.matches ?? false)) return;
+    this.#pointer.move(normalizePointer(event.clientX, event.clientY, this.getBoundingClientRect()), performance.now());
+  };
+
+  #releasePointer = () => { this.#pointer.release(); };
+
+  #clearPointer() {
+    if (this.#pointer.reset() === 'clear') this.#avatar?.setParameters({});
+  }
+
+  #updateInteractive() {
+    this.#canvas.setAttribute('role', this.interactive ? 'button' : 'img');
+    if (this.interactive) {
+      this.#canvas.tabIndex = 0;
+      this.#canvas.addEventListener('click', this.#interact);
+      this.#canvas.addEventListener('keydown', this.#interactKey);
+    } else {
+      this.#canvas.removeAttribute('tabindex');
+      this.#canvas.removeEventListener('click', this.#interact);
+      this.#canvas.removeEventListener('keydown', this.#interactKey);
+    }
+  }
+
+  #interactKey = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || (event.key !== 'Enter' && event.key !== ' ')) return;
+    event.preventDefault();
+    if (!event.repeat) this.#interact();
+  };
+
+  #interact = () => {
+    const avatar = this.#avatar;
+    if (!avatar || !this.isConnected || this.paused) return;
+    const motion = this.#lastReaction = nextReaction(avatar.motions, this.#lastReaction);
+    const accepted = this.dispatchEvent(new CustomEvent<InteractDetail>('interact', {
+      detail: { motion, avatar }, bubbles: true, composed: true, cancelable: true,
+    }));
+    if (accepted && motion !== null && this.#avatar === avatar && this.isConnected) avatar.play(motion);
+  };
 
   #warn(name: string, value: string | null) {
     const key = `${name}=${value}`;

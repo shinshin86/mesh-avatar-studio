@@ -58,12 +58,30 @@ async function checkMouthStyles(page: Page, language = 'en') {
 }
 
 for (const language of ['en', 'ja']) {
-  test(`embed demo works in ${language} without outside requests`, async ({ page }) => {
+  test(`embed demo works in ${language} without outside requests`, async ({ page, context }) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${site}${language === 'ja' ? 'ja/' : ''}embed/`);
     await expect(page.locator('#status')).toHaveAttribute('data-state', 'ready');
     await expect(page.locator('html')).toHaveAttribute('lang', language);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const avatar = page.locator('mesh-avatar');
+    const code = page.locator('#interaction-code');
+    const follow = page.getByRole('checkbox', { name: language === 'ja' ? 'ポインターを目で追う' : 'Follow the pointer' });
+    const interactive = page.getByRole('checkbox', { name: language === 'ja' ? 'クリックやタップに反応する' : 'React to a click or tap' });
+    await expect(avatar).not.toHaveAttribute('follow-pointer');
+    await expect(avatar).not.toHaveAttribute('interactive');
+    await follow.check();
+    await expect(code).toHaveText('<mesh-avatar follow-pointer></mesh-avatar>');
+    await interactive.check();
+    const snippet = '<mesh-avatar follow-pointer interactive></mesh-avatar>';
+    await expect(code).toHaveText(snippet);
+    const copy = page.locator('[data-copy="interaction-code"]');
+    await copy.click();
+    await expect(copy).toHaveText(language === 'ja' ? 'コピー済み' : 'Copied');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(snippet);
+    await expect(avatar).toHaveAttribute('follow-pointer', '');
+    await expect(avatar).toHaveAttribute('interactive', '');
     await checkMouthStyles(page, language);
     await expect(page.locator('#mouth-style-code')).toContainText('el.setLipSync({ granularity: 0.5, openness: 1, closeSpeed: 0.5 });');
     const image = PNG.sync.read(await page.locator('mesh-avatar canvas').screenshot({ omitBackground: true }));
@@ -92,6 +110,16 @@ for (const language of ['en', 'ja']) {
     });
     await expect(page.locator('#status')).toHaveAttribute('data-state', 'ready');
     await expect(page.locator('#source-name')).toHaveText('chosen.mavatar');
+    await expect(avatar).toHaveAttribute('follow-pointer', '');
+    await expect(avatar).toHaveAttribute('interactive', '');
+    await expect(code).toHaveText(snippet);
+    await follow.uncheck();
+    await expect(code).toHaveText('<mesh-avatar interactive></mesh-avatar>');
+    await expect(copy).toHaveText(language === 'ja' ? 'コピー' : 'Copy');
+    await interactive.uncheck();
+    await expect(avatar).not.toHaveAttribute('follow-pointer');
+    await expect(avatar).not.toHaveAttribute('interactive');
+    await expect(code).toHaveText('<mesh-avatar></mesh-avatar>');
     await expect(page.locator('#mouth-style')).toHaveValue('big');
     await expect(page.locator('#selected-file')).toContainText('chosen.mavatar');
     await expect(page.locator('#file-code')).toHaveText('<mesh-avatar src="/path/to/your-avatar.mavatar"></mesh-avatar>');

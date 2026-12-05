@@ -52,6 +52,39 @@ test('updates and removes controlled attributes', async ({ page }) => {
   expect(await page.evaluate(() => window.harness.ref.current!.avatar!.getExpression().name)).toBe('neutral');
 });
 
+test('applies interaction props and forwards the cancelable event to the current callback', async ({ page }) => {
+  await open(page, 'react', true);
+  const el = page.locator('mesh-avatar');
+  const canvas = el.locator('canvas');
+  await page.evaluate(src => {
+    const { ref, log, update } = window.harness;
+    const avatar = ref.current!.avatar!;
+    avatar.setAutoMotion(false);
+    update({ src, followPointer: true, interactive: true, onInteract: ({ motion, avatar: loaded }, event) => {
+      log.push({ version: 1, event: 'interact', value: { motion, loaded: loaded === avatar, cancelable: event.cancelable } });
+      event.preventDefault();
+    } });
+  }, sample);
+  await expect(el).toHaveAttribute('follow-pointer', '');
+  await expect(el).toHaveAttribute('interactive', '');
+  await canvas.click();
+  const log = () => page.evaluate(() => window.harness.log.filter(row => row.event === 'interact' || row.event === 'motion'));
+  const canceled = { version: 1, event: 'interact', value: { motion: 'nod', loaded: true, cancelable: true } };
+  expect(await log()).toEqual([canceled]);
+  await page.evaluate(src => {
+    const { log, update } = window.harness;
+    update({ src, interactive: true, onInteract: detail => log.push({ version: 2, event: 'interact', value: detail.motion }) });
+  }, sample);
+  await expect(el).not.toHaveAttribute('follow-pointer');
+  await canvas.press('Enter');
+  expect(await log()).toEqual([canceled, { version: 2, event: 'interact', value: 'giggle' }, { version: 2, event: 'motion', value: 'giggle' }]);
+  await page.evaluate(src => window.harness.update({ src, interactive: false, followPointer: false }), sample);
+  await expect(el).not.toHaveAttribute('interactive');
+  await expect(canvas).toHaveAttribute('role', 'img');
+  await canvas.click();
+  expect(await log()).toHaveLength(3);
+});
+
 async function fileAndRestore(page: Page) {
   await page.evaluate(async src => {
     const data = await (await fetch(src)).arrayBuffer();

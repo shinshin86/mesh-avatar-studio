@@ -67,6 +67,17 @@
             </section>
             <section class="control-panel">
               <div class="embed-demo-controls">
+                <h2>アバターの反応</h2>
+                <label><input id="follow-pointer" type="checkbox"> ポインターを目で追う</label>
+                <label><input id="interactive" type="checkbox"> クリックやタップに反応する</label>
+              </div>
+              <div class="code-card">
+                <div class="code-heading"><h3>HTML</h3><button type="button" class="copy-button" data-copy="interaction-code" data-copied="コピー済み">コピー</button></div>
+                <pre tabindex="0"><code id="interaction-code">&lt;mesh-avatar&gt;&lt;/mesh-avatar&gt;</code></pre>
+              </div>
+            </section>
+            <section class="control-panel">
+              <div class="embed-demo-controls">
                 <h2 id="mouth-style-label"></h2>
                 <select id="mouth-style" aria-labelledby="mouth-style-label" aria-describedby="mouth-style-hint"></select>
                 <p id="mouth-style-hint" class="hint"></p>
