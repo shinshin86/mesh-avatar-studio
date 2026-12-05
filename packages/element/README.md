@@ -67,6 +67,8 @@ The element defaults to `display: block; aspect-ratio: 1 / 1`. Set its width in 
 | `emotion` | `happy`, `sad`, `angry`, `surprised`, `relaxed`, `neutral` | Unset |
 | `paused` | Boolean attribute; presence pauses animation | Absent |
 | `no-idle` | Boolean attribute; presence disables automatic idle motion | Absent |
+| `follow-pointer` | Boolean attribute. Head and eyes follow the pointer across the window | Absent |
+| `interactive` | Boolean attribute. Click, tap, Enter or Space triggers a reaction | Absent |
 | `label` | Accessible canvas label | `Avatar` |
 | `overlays` | Space-separated overlay layer names to show, such as `glasses`; names come from the avatar's `built/overlays/overlays.json`, and unknown names are ignored | None shown |
 
@@ -89,6 +91,7 @@ el.avatar.setExpression('smile');
 | `load(source)` | Loads a File, Blob, ArrayBuffer, Uint8Array, URL or URL string without changing `src`. Returns the loading promise and emits `load` or `error`. The `AvatarSource` type is re-exported from `mesh-avatar`. |
 | `ready` | Promise resolving with the avatar for the current source, rejecting on loading failure. A new load after completion creates a new promise; overlapping pending loads resolve with the latest avatar. |
 | `src`, `fit`, `expression`, `emotion`, `paused` | Properties reflecting their corresponding attributes. Use attributes for `no-idle` and `label`. |
+| `followPointer`, `interactive` | Boolean properties reflecting `follow-pointer` and `interactive`. Both persist across avatar loads. |
 | `overlays` | Array of overlay layer names to show, reflecting the `overlays` attribute; `[]` hides them all. The choice is kept when the avatar reloads. |
 | `lipSync` | Get a copy of explicit mouth-movement overrides, or assign a partial `LipSyncSettings` object. Overrides survive avatar reloads. |
 | `setLipSync(settings)` | Partially updates mouth movement: `granularity`, `openness`, `closeSpeed` (0–1). Omitted fields keep their values. |
@@ -103,6 +106,7 @@ el.avatar.setExpression('smile');
 | `load` | `{ avatar }` | Avatar loaded and ready |
 | `error` | `{ error }` | Loading failed |
 | `motion` | `{ id }` (string or `null`) | The runtime reports a motion change |
+| `interact` | `{ motion, avatar }` (`InteractDetail`) | The user activates an interactive avatar. The event bubbles, crosses shadow boundaries and can be canceled. |
 
 Attach listeners directly to the element with `el.addEventListener('load', event => { /* … */ })`.
 Moving the element between parents in the same turn preserves the avatar. Removing it destroys the avatar; reconnecting it reloads the last source, including a File passed to `load()`.
@@ -126,6 +130,22 @@ document.querySelector('#avatar-file').onchange = async event => {
 };
 </script>
 ```
+
+## Pointer and tap reactions
+
+```html
+<mesh-avatar follow-pointer interactive label="React with Miko"></mesh-avatar>
+```
+
+Pointer follow works with mouse and pen. It releases when the pointer leaves the document,
+the window loses focus, or the pointer is idle. It pauses while the avatar is paused, hidden
+or offscreen and respects `prefers-reduced-motion`. Pointer follow uses the runtime parameter
+override while tracking or easing out and clears it once when it stops.
+
+An interactive avatar can be focused with Tab and activated with Enter or Space. Activation
+cycles through the available `nod`, `giggle`, `tilt` and `surprise` motions and is ignored
+while loading or paused. If none are available, the event's `motion` is `null`.
+Call `event.preventDefault()` from an `interact` listener to skip the built-in reaction.
 
 ## Examples
 

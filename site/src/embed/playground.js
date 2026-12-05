@@ -39,6 +39,17 @@ export function setupPlayground(root, { sampleURL, messages }) {
     copy.textContent = copy.dataset.label;
   }
 
+  const followPointer = root.querySelector('#follow-pointer');
+  const interactive = root.querySelector('#interactive');
+  function updateInteraction() {
+    el.followPointer = followPointer.checked;
+    el.interactive = interactive.checked;
+    const attributes = [el.followPointer ? ' follow-pointer' : '', el.interactive ? ' interactive' : ''].join('');
+    updateCode('interaction-code', `<mesh-avatar${attributes}></mesh-avatar>`);
+  }
+  followPointer.addEventListener('change', updateInteraction);
+  interactive.addEventListener('change', updateInteraction);
+
   function loading(name) {
     sourceName.textContent = name;
     selectedFile.textContent = selectedPrefix + name;
@@ -125,5 +136,6 @@ export function setupPlayground(root, { sampleURL, messages }) {
       }
     });
   }
+  updateInteraction();
   if (el.avatar) ready();
 }

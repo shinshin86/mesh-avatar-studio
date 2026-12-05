@@ -63,17 +63,34 @@ export function FilePreview() {
 | `fit` | `Fit` | `contain` or `cover`; defaults to `contain` |
 | `paused` | `boolean` | Pause animation; defaults to `false` |
 | `noIdle` | `boolean` | Disable automatic idle motion; defaults to `false` |
+| `followPointer` | `boolean` | Follow the pointer with the head and eyes, subject to reduced-motion preferences. Defaults to `false` |
+| `interactive` | `boolean` | Enable click, tap, Enter and Space reactions. Defaults to `false` |
 | `label` | `string` | Accessible canvas label; defaults to `Avatar` |
 | `overlays` | `string[]` | Overlay layers to show, such as `['glasses']`; none by default. Names come from the avatar's `built/overlays/overlays.json` |
 | `onLoad` | `(avatar: MeshAvatarInstance) => void` | Avatar loaded and ready |
 | `onError` | `(error: unknown) => void` | Loading failed; the element is empty until a successful load |
 | `onMotion` | `(id: string \| null) => void` | Motion changed |
+| `onInteract` | `(detail: InteractDetail, event: CustomEvent<InteractDetail>) => void` | Runs before the default reaction. Call `event.preventDefault()` to skip playback |
 | `ref` | `Ref<MeshAvatarElement>` | Access the element and runtime methods |
 | HTML attributes | `id`, `className`, `style`, `title`, `hidden`, `aria-*`, `data-*`, etc. | Forwarded to the element |
 
 Removing a prop removes its attribute. Changes to `src` or `fit` reload the avatar; changes in the same React commit are combined into one load. `onLoad` and `onError` receive avatar data and errors, rather than React DOM events.
 
-Exported types: `MeshAvatarProps`, `MeshAvatarElement`, `MeshAvatarInstance`, `AvatarSource`, `LiveExpression`, `Emotion`, `Fit`. The package also exports `DEFAULT_SRC` and `EMOTIONS`.
+Exported types: `MeshAvatarProps`, `MeshAvatarElement`, `MeshAvatarInstance`, `AvatarSource`, `LiveExpression`, `Emotion`, `Fit`, `InteractDetail`. The package also exports `DEFAULT_SRC` and `EMOTIONS`.
+
+```tsx
+<MeshAvatar followPointer interactive label="React with Miko"
+  onInteract={({ motion, avatar }, event) => {
+    if (motion === 'surprise') {
+      event.preventDefault();
+      avatar.setExpression('smile');
+    }
+  }}
+/>
+```
+
+`InteractDetail` contains the loaded `avatar` and the selected `motion`, which is `null` when
+no reaction motion is available. Activation is ignored while loading or paused.
 
 ## Ref methods
 
