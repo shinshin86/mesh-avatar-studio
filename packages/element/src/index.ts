@@ -1,10 +1,12 @@
-import { loadMeshAvatar, parseManifest, type AvatarSource, type MeshAvatar, type LipSyncSettings } from 'mesh-avatar';
+import { attachAudioLipSync, loadMeshAvatar, parseManifest, type AudioLipSyncHandle, type AudioLipSyncOptions,
+  type AudioLipSyncSource, type AvatarSource, type MeshAvatar, type LipSyncSettings, type VoiceVowel } from 'mesh-avatar';
 import { DEFAULT_SRC, frameSeconds, parseEmotion, parseExpression, parseFit, parseOverlays, ReadySignal, type Fit } from './attributes.js';
 import { nextReaction, normalizePointer, PointerFollow, tracksPointer } from './interaction.js';
 
 export { DEFAULT_SRC, EMOTIONS } from './attributes.js';
 export type { Emotion, Fit } from './attributes.js';
 export type { AvatarSource, MeshAvatar, LiveExpression, LipSyncSettings, ClothTuning } from 'mesh-avatar';
+export type { AudioLipSyncSource, AudioLipSyncOptions, AudioLipSyncHandle, VoiceVowel } from 'mesh-avatar';
 
 export interface InteractDetail {
   motion: string | null;
@@ -44,6 +46,9 @@ export class MeshAvatarElement extends Base {
   #onScreen = true;
   #observer: IntersectionObserver | null = null;
   #voiceLevel: number | null = null;
+  #voiceVowel: { vowel: VoiceVowel; confidence?: number } | null = null;
+  #speaking = false;
+  #audio: AudioLipSyncHandle | null = null;
   #lipSync: LipSyncSettings = {};
   #warned = new Set<string>();
   #pointer = new PointerFollow();
@@ -102,6 +107,31 @@ export class MeshAvatarElement extends Base {
     this.#avatar?.setVoiceLevel(value);
   }
 
+  /** Supplies a vowel hint. Null switches back to loudness-only mouth shapes. */
+  setVoiceVowel(vowel: VoiceVowel | null, confidence?: number): void {
+    if (vowel !== null && vowel !== 'a' && vowel !== 'i' && vowel !== 'u' && vowel !== 'e' && vowel !== 'o') return;
+    this.#voiceVowel = vowel === null ? null : { vowel, confidence };
+    this.#avatar?.setVoiceVowel(vowel, confidence);
+  }
+
+  /** Drives lip sync from audio, including across avatar loads. */
+  connectAudio(source: AudioLipSyncSource, options?: AudioLipSyncOptions): AudioLipSyncHandle {
+    this.#audio?.disconnect();
+    const connection = attachAudioLipSync({
+      setSpeaking: on => { this.#speaking = on; this.#avatar?.setSpeaking(on); },
+      setVoiceLevel: value => this.setVoiceLevel(value),
+      setVoiceVowel: (vowel, confidence) => this.setVoiceVowel(vowel, confidence),
+    }, source, options);
+    const handle: AudioLipSyncHandle = {
+      ...connection,
+      disconnect: () => {
+        if (this.#audio === handle) this.#audio = null;
+        connection.disconnect();
+      },
+    };
+    return this.#audio = handle;
+  }
+
   /** Explicit mouth-movement overrides, retained across loads. Assignment is a partial update. */
   get lipSync(): LipSyncSettings { return { ...this.#lipSync }; }
   set lipSync(settings: LipSyncSettings) { this.setLipSync(settings); }
@@ -140,7 +170,11 @@ export class MeshAvatarElement extends Base {
     document.removeEventListener('visibilitychange', this.#updateLoop);
     this.#stopLoop();
     // Moving the element elsewhere in the page reconnects it at once; keep the avatar then.
-    queueMicrotask(() => { if (!this.isConnected) this.#unload(); });
+    queueMicrotask(() => {
+      if (this.isConnected) return;
+      this.#audio?.disconnect();
+      this.#unload();
+    });
   }
 
   attributeChangedCallback(name: string, old: string | null, value: string | null) {
@@ -200,7 +234,9 @@ export class MeshAvatarElement extends Base {
       for (const name of ['expression', 'emotion', 'no-idle', 'overlays']) {
         if (name !== 'emotion' || this.hasAttribute(name)) this.#apply(avatar, name);
       }
+      if (this.#speaking) avatar.setSpeaking(true);
       if (this.#voiceLevel !== null) avatar.setVoiceLevel(this.#voiceLevel);
+      if (this.#voiceVowel) avatar.setVoiceVowel(this.#voiceVowel.vowel, this.#voiceVowel.confidence);
       avatar.setLipSync(this.#lipSync);
       // Hair moves less for people who ask for reduced motion; the avatar itself still moves.
       if (window.matchMedia?.(REDUCED_MOTION).matches) avatar.setSwayGain(0.5);

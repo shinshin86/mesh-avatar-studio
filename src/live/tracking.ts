@@ -1,6 +1,7 @@
 import { ArmPose, BodyPose, type BodyResult } from './body-tracking';
 // Vite bundles its config before applying aliases, so use the public source entry here.
 import { PARAMS } from '../../packages/runtime/src/index';
+export { audioLevel as rmsLevel } from '../../packages/runtime/src/engine/vowel-detector';
 
 export interface FaceResult {
   body?: BodyResult | null;
@@ -104,12 +105,6 @@ export class FacePose {
     return { tracking: tracking || body.active || arms.active, params, weight,
       parameterWeights: { ...(body.hipWeight > 0 ? { weightShift: weight > 0 ? clamp(body.hipWeight / weight) : 0 } : {}), ...armWeights } as Record<string, number> };
   }
-}
-export function rmsLevel(samples: Float32Array, gain: number): number {
-  if (!samples.length) return 0;
-  let sum = 0;
-  for (const sample of samples) sum += sample * sample;
-  return clamp((Math.sqrt(sum / samples.length) - 0.008) * clamp(gain, 0, 10) * 5);
 }
 export const parameterRanges = new Map(PARAMS.map(param => [param.id, [param.min, param.max] as const]));
 parameterRanges.set('eyeSmileL', [0, 1]);

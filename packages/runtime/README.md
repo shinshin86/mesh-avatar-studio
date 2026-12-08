@@ -93,6 +93,37 @@ For custom loading or tooling, the package also exports `createMeshAvatar`, `ope
 
 ## Mouth movement
 
+### Connect an audio source
+
+```js
+import { attachAudioLipSync } from 'mesh-avatar';
+
+const lipSync = attachAudioLipSync(avatar, audioElement);
+```
+
+Call the helper from a user action when starting audio. It also accepts a `MediaStream`
+or an `AudioNode`. Media elements play normally. Streams and audio nodes are analyzed
+without a connection to the speakers unless you set `connectToDestination: true`.
+Use `lipSync.setGain(value)` to adjust the level and `lipSync.setDetectVowels(false)`
+to use loudness alone. Call `lipSync.disconnect()` before destroying the avatar. If you
+own the stream, stop its tracks separately when you're finished with it.
+
+For your own audio pipeline, `createVowelDetector().analyze(samples, sampleRate)`
+returns a normalized level, a vowel estimate and its confidence. Feed a confident
+`'a' | 'i' | 'u' | 'e' | 'o'` estimate to `avatar.setVoiceVowel(vowel, confidence)` alongside
+`setSpeaking` and `setVoiceLevel`. The avatar votes near the onset of each syllable
+and holds the selected mouth shape through brief noise. It also follows sustained vowel
+changes in connected speech. `avatar.getVoiceVowel()` returns the active audio vowel or
+`null` when inactive. Skip frames with no estimate.
+Use `avatar.setVoiceVowel(null)` to return to the loudness-only behavior. Detection uses
+lightweight local signal processing with no ML model files or external dependencies: it
+downsamples to ~8 kHz, checks pitch and harmonics to reject non-speech noise, adapts
+gently to speaker pitch, and combines LPC formant resonances with un-emphasized spectral
+band energy to estimate `a`/`i`/`u`/`e`/`o`. Analysis runs locally and does not record
+audio.
+
+### Mouth movement settings
+
 Three optional settings control audio loudness lip sync and kana previews. `granularity`
 changes how readily the mouth separates syllables, `openness` changes the opening amount,
 and `closeSpeed` changes how quickly it closes. Each accepts a finite value from 0 to 1;

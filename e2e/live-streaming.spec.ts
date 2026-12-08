@@ -3,6 +3,7 @@ import { PNG } from 'pngjs';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { samplePresent, sampleSkipReason } from './sample';
+import { formantSignal } from '../packages/runtime/tests/vowel-signals';
 
 test.beforeEach(() => { test.skip(!samplePresent, sampleSkipReason); });
 
@@ -18,17 +19,26 @@ async function guardNetwork(context: BrowserContext) {
   context.pages().forEach(watchSockets); context.on('page', watchSockets);
   return outside;
 }
-async function syntheticMedia(page: Page) {
-  await page.addInitScript(() => {
+async function syntheticMedia(page: Page, vowel = false) {
+  const rate = 48000;
+  const mono = vowel ? new Float32Array(rate) : null;
+  mono?.set(formantSignal('i', 125, rate, rate * 0.85), rate * 0.05);
+  await page.addInitScript(({ samples, rate }) => {
     Object.defineProperty(navigator.mediaDevices, 'enumerateDevices', { value: async () => [] });
     Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async (constraints: MediaStreamConstraints) => {
       if (constraints.audio) {
-        const audio = new AudioContext(), oscillator = audio.createOscillator(), gain = audio.createGain();
-        gain.gain.value = 0.3;
+        const audio = new AudioContext(), gain = audio.createGain();
+        const source = samples ? audio.createBufferSource() : audio.createOscillator();
+        if (source instanceof AudioBufferSourceNode && samples) {
+          source.buffer = audio.createBuffer(1, samples.length, rate);
+          source.buffer.copyToChannel(new Float32Array(samples), 0);
+          source.loop = true;
+        }
+        gain.gain.value = samples ? 1 : 0.3;
         const target = audio.createMediaStreamDestination();
-        oscillator.connect(gain).connect(target); oscillator.start(); await audio.resume();
+        source.connect(gain).connect(target); source.start(); await audio.resume();
         const track = target.stream.getTracks()[0], stop = track.stop.bind(track);
-        track.stop = () => { oscillator.stop(); void audio.close(); stop(); };
+        track.stop = () => { source.stop(); void audio.close(); stop(); };
         return target.stream;
       }
       const canvas = document.createElement('canvas'); canvas.width = 640; canvas.height = 480;
@@ -39,7 +49,7 @@ async function syntheticMedia(page: Page) {
       track.stop = () => { clearInterval(timer); stop(); };
       return stream;
     } });
-  });
+  }, { samples: mono ? Array.from(mono) : null, rate });
 }
 async function stubTracker(page: Page, moving = false) {
   await page.context().route('**/mediapipe/vision_bundle.js', route => route.fulfill({ contentType: 'application/javascript', body: `
@@ -91,9 +101,13 @@ test('relay changes only the matching stream and eases back after updates stop',
 test('live controls calibrate, mirror, compose mic mouth, localize and relay without a physical camera', async ({ context, page }) => {
   const outside = await guardNetwork(context), errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  await syntheticMedia(page); await stubTracker(page); await ready(page, '/live.html');
+  await syntheticMedia(page, true); await stubTracker(page); await ready(page, '/live.html');
   const stream = await context.newPage(); await ready(stream, '/stream.html');
   const startMic = page.getByRole('button', { name: 'Start microphone', exact: true });
+  const vowels = page.getByRole('checkbox', { name: 'Detect vowels', exact: true });
+  const detected = page.getByTestId('detected-vowel');
+  await expect(vowels).toBeChecked();
+  await expect(detected).toHaveCount(0);
   await expect(startMic).toBeEnabled();
   await page.getByRole('button', { name: 'Start camera', exact: true }).click();
   await expect(page.getByTestId('tracking-status')).toHaveAttribute('data-state', 'tracking');
@@ -108,9 +122,17 @@ test('live controls calibrate, mirror, compose mic mouth, localize and relay wit
   await page.getByRole('checkbox', { name: 'Mirror', exact: true }).uncheck();
   await expect.poll(async () => (await nextParams()).angleX).toBeGreaterThan(15);
   await startMic.click();
+  await expect(detected).toHaveText('I');
+  await expect.poll(async () => (await nextParams()).mouthForm).toBeLessThan(-0.65);
+  await page.getByRole('button', { name: '日本語', exact: true }).click();
+  await expect(detected).toHaveText('い');
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await vowels.uncheck();
+  await expect(detected).toHaveCount(0);
   await expect.poll(async () => (await nextParams()).mouthOpen).toBeGreaterThan(0.5);
-  expect((await nextParams()).mouthForm).toBeCloseTo(0.8, 1);
+  await expect.poll(async () => (await nextParams()).mouthForm).toBeCloseTo(0.8, 1);
   await page.getByRole('button', { name: 'Stop microphone', exact: true }).click();
+  await expect(detected).toHaveCount(0);
   await expect(startMic).toBeEnabled();
   await page.getByRole('button', { name: 'Calibrate', exact: true }).click();
   await expect(page.getByText('Neutral pose saved', { exact: true })).toBeVisible();
@@ -124,8 +146,10 @@ test('live controls calibrate, mirror, compose mic mouth, localize and relay wit
   expect(await page.getByRole('textbox', { name: 'Copy OBS URL' }).inputValue()).toContain('bg=%2300ff00');
   await page.getByRole('button', { name: '日本語', exact: true }).click();
   await expect(page.getByRole('button', { name: '正面の姿勢を登録', exact: true })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: '母音を検出する' })).not.toBeChecked();
   await page.getByRole('button', { name: '简体中文', exact: true }).click();
   await expect(page.getByRole('button', { name: '校准', exact: true })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: '检测元音' })).toBeVisible();
   await page.getByRole('button', { name: '停止摄像头', exact: true }).click();
   await expect(stream.locator('#avatar')).toHaveAttribute('data-live', 'idle', { timeout: 2500 });
   expect(errors).toEqual([]); expect(outside).toEqual([]);

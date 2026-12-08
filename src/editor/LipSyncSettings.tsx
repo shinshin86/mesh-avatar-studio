@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { type LipSyncSettings as Settings, type MeshAvatar } from 'mesh-avatar';
+import { createVowelDetector, type LipSyncSettings as Settings, type MeshAvatar } from 'mesh-avatar';
 import { rmsLevel } from '../live/tracking';
 import { useI18n } from './i18n';
 
@@ -66,6 +66,7 @@ export function LipSyncSettings({ value, onChange, avatar, onPreview, onDemo }: 
   const stop = () => {
     cancelAnimationFrame(raf.current); raf.current = 0;
     audio.current?.pause(); avatar?.setSpeaking(false); avatar?.setVoiceLevel(0);
+    avatar?.setVoiceVowel(null);
     previewRef.current(false);
   };
   useEffect(() => {
@@ -73,7 +74,7 @@ export function LipSyncSettings({ value, onChange, avatar, onPreview, onDemo }: 
   }, [avatar, settings.granularity, settings.openness, settings.closeSpeed]);
   useEffect(() => () => {
     cancelAnimationFrame(raf.current); raf.current = 0; audio.current?.pause();
-    avatar?.setSpeaking(false); previewRef.current(false);
+    avatar?.setSpeaking(false); avatar?.setVoiceVowel(null); previewRef.current(false);
   }, [avatar]);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   useEffect(() => () => { void context.current?.close().catch(() => undefined); }, []);
@@ -90,11 +91,18 @@ export function LipSyncSettings({ value, onChange, avatar, onPreview, onDemo }: 
       if (audio.current.paused) return;
       avatar.stopLipSync(); avatar.setSpeaking(true); previewRef.current(true);
       const samples = new Float32Array(2048);
+      const recent = samples.subarray(1024);
+      const detector = createVowelDetector();
       cancelAnimationFrame(raf.current);
       const frame = () => {
         if (!analyser.current || !context.current || !audio.current || audio.current.paused) return;
         analyser.current.getFloatTimeDomainData(samples);
-        avatar.setVoiceLevel(rmsLevel(samples.subarray(1024), 1));
+        const level = rmsLevel(recent, 1);
+        avatar.setVoiceLevel(level);
+        if (level > 0.025) {
+          const voice = detector.analyze(samples, context.current.sampleRate);
+          if (voice.vowel) avatar.setVoiceVowel(voice.vowel, voice.confidence);
+        }
         raf.current = requestAnimationFrame(frame);
       };
       raf.current = requestAnimationFrame(frame);

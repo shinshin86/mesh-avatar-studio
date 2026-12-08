@@ -5,6 +5,7 @@ import { createMeshAvatarImpl } from './createMeshAvatar.js';
 import { OVERLAY_EXPRESSIONS } from './expression-overlay.js';
 import type { LipSyncSettings } from './lip-sync';
 import type { ExpressionSettings } from './expression-settings';
+import type { VoiceVowel } from './vowel-detector';
 
 export type LiveExpression = keyof typeof OVERLAY_EXPRESSIONS;
 export const LIVE_EXPRESSIONS = Object.keys(OVERLAY_EXPRESSIONS) as LiveExpression[];
@@ -30,6 +31,9 @@ export interface MeshAvatar {
   setParameters(parameters: Record<string, number>, weight?: number, weights?: Record<string, number> | null): void;
   getParameters(): Record<string, number>;
   setVoiceLevel(value: number): void;
+  setVoiceVowel(vowel: VoiceVowel | null, confidence?: number): void;
+  /** Detected vowel currently driving the mouth, or null when inactive. */
+  getVoiceVowel(): VoiceVowel | null;
   /** Partial mouth-movement settings; omitted fields retain their current values. */
   setLipSync(settings: LipSyncSettings): void;
   setSpeaking(on: boolean): void;

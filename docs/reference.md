@@ -231,8 +231,11 @@ trigger external requests. If `project` is present, `avatar` is ignored.
   stops or slows, the Live page shows a warning; bring its window to the front.
 - Face Landmarker uses the GPU and switches to the CPU once if the GPU fails or stays slow after
   warm-up.
-- With the microphone on, the voice level drives how far the mouth opens and the camera keeps
-  the mouth shape. Drawn mouth images are used automatically when the project has them.
+- With the microphone on, the voice level drives how far the mouth opens. **Detect vowels**
+  is on by default and lets voiced sounds hold their mouth shape through brief noise.
+  The microphone controls show the current vowel while detection is active. With detection
+  off, the camera keeps the mouth shape when tracking is active. Drawn mouth images are
+  used automatically when the project has them.
 
 ### Expressions
 
@@ -369,8 +372,21 @@ and softens brief closures; long pauses still close the mouth.
 Writable projects save the numbers and optional editor selection in `avatar.json.lipSync`;
 exports include them for browser-picked folders and read-only samples too. `loadMeshAvatar`
 applies these saved values, with explicit `options.lipSync` fields taking precedence. The
-Live page and browser Player apply the avatar's settings to their existing microphone
-loudness path. Loading an avatar alone does not start a microphone.
+Live page and browser Player use these settings for microphone lip sync. Uncheck
+**Detect vowels** to use only the audio level. Studio also analyzes vowels when previewing
+a local audio file or exporting an audio-driven WebM. Loading an avatar alone does not
+start a microphone.
+
+In an embed, use `el.connectAudio(audioElement)` or `el.connectAudio(mediaStream)`.
+With the runtime directly, use `attachAudioLipSync(avatar, audioElement)`. If you supply
+your own audio analysis, `createVowelDetector()` returns a local detector and
+`avatar.setVoiceVowel(vowel, confidence)` supplies a hint alongside `setVoiceLevel`.
+Skip unvoiced frames and pass `null` to turn vowel hints off. Detection runs locally
+using lightweight signal processing with no ML model downloads: each voiced frame checks
+pitch and harmonic structure to ignore non-speech noise, adapts gently to speaker pitch,
+and matches LPC vocal-tract resonances with un-emphasized spectral band energy to estimate
+`a`/`i`/`u`/`e`/`o`. See the
+[runtime audio API](../packages/runtime/README.md#connect-an-audio-source).
 
 The element exposes `element.lipSync: LipSyncSettings` (get/set) and
 `element.setLipSync(settings: LipSyncSettings): void`. Both assignment and the method apply

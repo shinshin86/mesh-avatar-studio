@@ -1,5 +1,5 @@
 import { LightingControls, LightHandle, lightingText } from '../lighting/Controls';
-import { colorHex, LIVE_EXPRESSIONS, type LiveExpression, type MeshAvatar } from 'mesh-avatar';
+import { colorHex, LIVE_EXPRESSIONS, type LiveExpression, type MeshAvatar, type VoiceVowel } from 'mesh-avatar';
 import { loadLighting, saveLighting } from '../lighting/storage';
 import { loadLightingPresets, sameLighting, saveLightingPresets } from '../lighting/presets';
 import { useEffect, useRef, useState } from 'react';
@@ -32,6 +32,8 @@ export function LiveApp() {
   const [options, setOptions] = useState<TrackingOptions>({ mirror: true, sensitivity: 1, smoothing: 0.35 });
   const [cameraState, setCameraState] = useState<CameraState>('stopped');
   const [micState, setMicState] = useState<MicState>('micOff');
+  const [detectVowels, setDetectVowels] = useState(true);
+  const [detectedVowel, setDetectedVowel] = useState<VoiceVowel | null>(null);
   const [tracking, setTracking] = useState(false), [showCamera, setShowCamera] = useState(true);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]), [cameraId, setCameraId] = useState('');
   const [gain, setGain] = useState(1), [calibrated, setCalibrated] = useState(false);
@@ -44,7 +46,8 @@ export function LiveApp() {
   const lightRef = useRef(settings.lighting); lightRef.current = settings.lighting;
   const overlaysRef = useRef(settings.overlays); overlaysRef.current = settings.overlays;
   const pose = useRef(new FacePose());
-  const controls = useRef({ options, gain, micState, cameraState }); controls.current = { options, gain, micState, cameraState };
+  const controls = useRef({ options, gain, micState, cameraState, detectVowels });
+  controls.current = { options, gain, micState, cameraState, detectVowels };
   const refreshDevices = () => { void navigator.mediaDevices?.enumerateDevices().then(setDevices).catch(() => undefined); };
   useEffect(() => {
     const capture = new CameraCapture(video.current!, (result, now) => pose.current.update(result, now), state => { setCameraState(state); if (state !== 'running') setTracking(false); });
@@ -70,14 +73,22 @@ export function LiveApp() {
       setTracking(sampled.tracking);
       avatar.setAutoIdle(!sampled.tracking); avatar.setAutoMotion(!sampled.tracking);
       avatar.setParameters(sampled.params, sampled.weight, sampled.parameterWeights);
-      const voice = control.micState === 'micOn' ? microphone.current?.sample(control.gain, now) : null;
+      const voice = control.micState === 'micOn' ? microphone.current?.sample(control.gain, now, control.detectVowels) : null;
       avatar.setSpeaking(voice?.speaking ?? false); avatar.setVoiceLevel(voice?.level ?? 0);
+      if (voice?.vowel) avatar.setVoiceVowel(voice.vowel, voice.confidence);
     }, (avatar, now) => {
+      if (controls.current.detectVowels && controls.current.micState === 'micOn') setDetectedVowel(avatar.getVoiceVowel());
       // An expression alone also drives the stream view, including its fade back to neutral.
       if (controls.current.cameraState === 'running' || controls.current.micState === 'micOn' || avatar.getExpression().active) send(avatar.getParameters(), now);
     }).then(value => { if (cancelled) value.destroy(); else { view = value; avatarRef.current = value.avatar; value.avatar.setLighting(lightRef.current); value.avatar.setExpression(expressionRef.current); value.avatar.setOverlays(overlaysRef.current); setAvailableOverlays(value.overlays); supportRef.current = value.support; setSupport(value.support); setViewState('ready'); } }).catch(() => { if (!cancelled) setViewState('projectError'); });
     return () => { cancelled = true; clock.terminate(); view?.destroy(); avatarRef.current = null; };
   }, [settings.project, settings.fit, sender]);
+  useEffect(() => {
+    if (!detectVowels || micState !== 'micOn') {
+      avatarRef.current?.setVoiceVowel(null);
+      setDetectedVowel(null);
+    }
+  }, [detectVowels, micState]);
   useEffect(() => {
     saveLighting(settings.project, settings.lighting);
     avatarRef.current?.setLighting(settings.lighting);
@@ -177,7 +188,8 @@ export function LiveApp() {
         <video ref={video} autoPlay muted playsInline className={showCamera ? 'camera-preview' : 'camera-preview camera-hidden'} style={{ transform: options.mirror ? 'scaleX(-1)' : undefined }} aria-label={t.cameraPreview} />
       </section>
       <MicrophoneControls language={language} ready={viewState === 'ready'} devices={devices} state={micState}
-        gain={gain} onGainChange={setGain} onStart={id => void microphone.current?.start(id).then(refreshDevices)}
+        gain={gain} onGainChange={setGain} detectVowels={detectVowels} detectedVowel={detectedVowel} onDetectVowelsChange={setDetectVowels}
+        onStart={id => void microphone.current?.start(id).then(refreshDevices)}
         onStop={() => microphone.current?.stop()} />
       <section><h2>{t.background}</h2><select aria-label={t.background} value={settings.background} onChange={event => setSettings(current => ({ ...current, background: backgroundColor(event.target.value) }))}>
         <option value="transparent">{t.transparent}</option><option value="#00ff00">{t.green}</option><option value="#0000ff">{t.blue}</option>{!['transparent', '#00ff00', '#0000ff'].includes(settings.background) && <option value={settings.background}>{t.custom}</option>}

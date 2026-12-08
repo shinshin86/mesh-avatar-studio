@@ -26,6 +26,43 @@ function noise(t, seed) {
 const fbm = (t, s) => noise(t, s) * 0.7 + noise(t * 2.3, s + 9) * 0.3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+/** @typedef {import('./vowel-detector').VoiceVowel} VoiceVowel */
+/** @typedef {{
+ * sample: VoiceVowel | null, confidence: number, locked: VoiceVowel | null,
+ * votes: Record<VoiceVowel, number>, switchVowel: VoiceVowel | null,
+ * switchTime: number, switchWeight: number, switchGap: number,
+ * }} VoiceHints */
+
+/** @param {VoiceHints} hints */
+function resetVowelSwitch(hints) {
+  hints.switchVowel = null;
+  hints.switchTime = hints.switchWeight = hints.switchGap = 0;
+}
+
+/** @param {VoiceHints} hints */
+function advanceVowelSwitch(hints, dt) {
+  const { sample, confidence } = hints;
+  if (sample && sample === hints.locked && confidence >= 0.55) {
+    resetVowelSwitch(hints);
+    return;
+  }
+  if (!sample || sample === hints.locked) {
+    if (hints.switchVowel && (hints.switchGap += dt) > 0.05) resetVowelSwitch(hints);
+    return;
+  }
+  if (sample !== hints.switchVowel) {
+    resetVowelSwitch(hints);
+    hints.switchVowel = sample;
+  }
+  hints.switchGap = 0;
+  hints.switchTime += dt;
+  hints.switchWeight += dt * confidence;
+  if (hints.switchTime >= 0.15 && hints.switchWeight >= 0.45 * hints.switchTime) {
+    hints.locked = sample;
+    resetVowelSwitch(hints);
+  }
+}
+
 export const EXPRESSIONS = {
   normal: { label: 'Neutral', p: {} },
   smile: { label: 'Smile', p: { eyeOpen: 0, eyeSmile: 1, blush: 0.35, browY: 0.2 } },
@@ -99,6 +136,9 @@ export class Motion {
     this.lipSync = resolveLipSync();
     this.lipMotion = lipMotionOptions(this.lipSync);
     this.syllableArmed = true;
+    this.vowelVoteTime = 0;
+    /** @type {VoiceHints | null} */
+    this.voiceHints = null;
     this.voicePeak = 0;
     this.voiceTrough = 0;
     this.kana = null;
@@ -120,6 +160,26 @@ export class Motion {
 
   // ---- speech (driven from outside, e.g. by the TTS audio analyser) ----
   setVoiceLevel(v) { this.voice = Math.min(1, Math.max(0, Number(v) || 0)); }
+
+  /** @param {VoiceVowel | null} vowel */
+  setVoiceVowel(vowel, confidence = 1) {
+    if (vowel === null) {
+      if (this.voiceHints && !this.kana && !this.lipHold) this.vowelForm = VOWELS[this.vowel].form;
+      this.voiceHints = null;
+      return;
+    }
+    if (vowel !== 'a' && vowel !== 'i' && vowel !== 'u' && vowel !== 'e' && vowel !== 'o') return;
+    const hints = this.voiceHints ??= {
+      sample: null, confidence: 0, locked: null, votes: { a: 0, i: 0, u: 0, e: 0, o: 0 },
+      switchVowel: null, switchTime: 0, switchWeight: 0, switchGap: 0,
+    };
+    hints.confidence = Number.isNaN(confidence) ? 0 : clamp(confidence, 0, 1);
+    hints.sample = hints.confidence >= 0.25 ? vowel : null;
+  }
+
+  getVoiceVowel() {
+    return this.speaking && this.voice >= 0.035 && !this.kana && !this.lipHold ? this.voiceHints?.locked ?? null : null;
+  }
 
   setLipSync(settings) {
     this.lipSync = resolveLipSync(settings, this.lipSync);
@@ -193,15 +253,40 @@ export class Motion {
     this.voicePeak = v > this.voicePeak ? v : this.voicePeak + (v - this.voicePeak) * relax;
     this.voiceTrough = v < this.voiceTrough ? v : this.voiceTrough + (v - this.voiceTrough) * relax;
     const peak = Math.max(this.voicePeak, 0.05);
-    if (v < peak * this.lipMotion.arm) this.syllableArmed = true;
+    const hints = this.voiceHints;
+    if (v < peak * this.lipMotion.arm) {
+      this.syllableArmed = true;
+      this.vowelVoteTime = 0;
+      if (hints && v <= 0.075) resetVowelSwitch(hints);
+    }
     else if (this.syllableArmed && v > peak * this.lipMotion.trigger && v > 0.1) {
       this.syllableArmed = false;
       const r = Math.random();
       this.vowel = r < 0.4 ? 'a' : r < 0.58 ? 'o' : r < 0.74 ? 'e' : r < 0.88 ? 'i' : 'u';
+      this.vowelVoteTime = 0.12;
+      if (hints) {
+        hints.votes = { a: 0, i: 0, u: 0, e: 0, o: 0 };
+        resetVowelSwitch(hints);
+      }
     }
+    if (this.vowelVoteTime > 0) {
+      this.vowelVoteTime = Math.max(0, this.vowelVoteTime - dt);
+      if (hints) {
+        if (hints.sample) hints.votes[hints.sample] += hints.confidence;
+        const [[leader, votes], [, runnerUp]] = Object.entries(hints.votes).sort((a, b) => b[1] - a[1]);
+        if (votes > 0 && (this.vowelVoteTime === 0 || (votes >= 1.45 && votes - runnerUp >= 0.45))) {
+          hints.locked = /** @type {VoiceVowel} */ (leader);
+          this.vowelVoteTime = 0;
+        }
+      }
+    } else if (hints && v > 0.075) {
+      // A quieter vowel can stay below the previous peak's onset threshold.
+      advanceVowelSwitch(hints, dt);
+    }
+    if (hints) hints.sample = null;
     const range = this.voicePeak - this.voiceTrough;
     const rise = range < peak * this.lipMotion.range ? 1 : Math.max(0, (v - this.voiceTrough) / range);
-    const shape = VOWELS[this.vowel ?? 'a'];
+    const shape = VOWELS[hints?.locked ?? this.vowel ?? 'a'];
     const level = Math.min(1, Math.pow(v, 0.7) * 1.15) * Math.pow(rise, this.lipMotion.risePower);
     const baseTarget = this.speaking ? Math.min(0.95, level) * (0.45 + 0.55 * shape.open / 0.9) : 0;
     const target = this.lipMotion.openness === 1 ? baseTarget : Math.min(1, baseTarget * this.lipMotion.openness);

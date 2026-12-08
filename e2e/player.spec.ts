@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 import { readFile } from 'node:fs/promises';
 import { samplePresent, sampleSkipReason } from './sample';
+import { formantSignal } from '../packages/runtime/tests/vowel-signals';
 
 test.beforeEach(() => { test.skip(!samplePresent, sampleSkipReason); });
 
@@ -45,6 +46,11 @@ test('player runs the sample with face tracking in the browser and makes no outs
   await page.goto(`${site}play/`);
   await ready(page, 'Miko (sample)');
   await expect(page.getByTestId('player-status')).toContainText('Avatar ready');
+  const vowels = page.getByRole('checkbox', { name: 'Detect vowels', exact: true });
+  await expect(vowels).toBeChecked();
+  await vowels.uncheck();
+  await expect(vowels).not.toBeChecked();
+  await vowels.check();
   const canvas = page.getByTestId('player-avatar');
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect(page.getByTestId('tracking-status')).toHaveAttribute('data-state', 'tracking');
@@ -85,6 +91,47 @@ test('player opens a dropped or chosen .mavatar and recovers from a broken file'
   await ready(page, 'dropped.mavatar');
   await page.getByRole('button', { name: 'Use the sample' }).click();
   await ready(page, 'Miko (sample)');
+});
+
+test('player shows connected vowels, clears the readout in silence and hides it when detection stops', async ({ page, context }) => {
+  const outside = await guardNetwork(context);
+  const rate = 16000;
+  const samples = new Float32Array(rate * 3);
+  samples.set(formantSignal('i', 125, rate, rate), rate / 4);
+  samples.set(formantSignal('o', 125, rate, rate, 0, [480, 805], [190, 240]), rate * 1.25);
+  await page.addInitScript(({ audio, rate }) => {
+    Object.defineProperty(navigator.mediaDevices, 'enumerateDevices', { value: async () => [] });
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => {
+      const context = new AudioContext();
+      const source = context.createBufferSource();
+      source.buffer = context.createBuffer(1, audio.length, rate);
+      source.buffer.getChannelData(0).set(audio);
+      source.loop = true;
+      const output = context.createMediaStreamDestination();
+      source.connect(output);
+      source.start();
+      await context.resume();
+      const track = output.stream.getAudioTracks()[0], stop = track.stop.bind(track);
+      track.stop = () => { source.stop(); void context.close(); stop(); };
+      return output.stream;
+    } });
+  }, { audio: Array.from(samples), rate });
+  await page.goto(`${site}play/`);
+  await ready(page, 'Miko (sample)');
+  const detected = page.getByTestId('detected-vowel');
+  const toggle = page.getByRole('checkbox', { name: 'Detect vowels' });
+  await expect(detected).toHaveCount(0);
+  await page.getByRole('button', { name: 'Start microphone' }).click();
+  await expect(detected).toHaveText('I');
+  await expect(detected).toHaveText('O');
+  await expect(detected).toHaveText('—');
+  await toggle.uncheck();
+  await expect(detected).toHaveCount(0);
+  await toggle.check();
+  await expect(detected).toHaveText('I');
+  await page.getByRole('button', { name: 'Stop microphone' }).click();
+  await expect(detected).toHaveCount(0);
+  expect(outside).toEqual([]);
 });
 
 test('player opens a file chosen while the sample is still loading', async ({ page }) => {

@@ -1,5 +1,6 @@
 import { createRef } from 'react';
 import { MeshAvatar, type InteractDetail, type MeshAvatarElement, type MeshAvatarInstance, type MeshAvatarProps } from '../src/index';
+import type { AudioLipSyncHandle, AudioLipSyncOptions, AudioLipSyncSource, VoiceVowel } from '../src/index';
 
 const ref = createRef<MeshAvatarElement>();
 const props: MeshAvatarProps = { source: new Uint8Array(), expression: 'smile', emotion: 'happy', fit: 'cover', overlays: ['glasses'] };
@@ -15,6 +16,12 @@ export const example = <MeshAvatar {...props} ref={ref} id="avatar" aria-label="
     event.preventDefault();
   }} />;
 ref.current?.setVoiceLevel(0.5);
+export function connect(source: AudioLipSyncSource, options?: AudioLipSyncOptions): AudioLipSyncHandle | undefined {
+  const vowel: VoiceVowel = 'i';
+  ref.current?.setVoiceVowel(vowel, 0.8);
+  ref.current?.setVoiceVowel(null);
+  return ref.current?.connectAudio(source, options);
+}
 // @ts-expect-error Unsupported expressions are rejected.
 export const invalidExpression = <MeshAvatar expression="invalid" />;
 // @ts-expect-error The ref exposes the element, not a canvas.
