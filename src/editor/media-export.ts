@@ -1,4 +1,4 @@
-import { createMeshAvatar, LIVE_EXPRESSIONS, type LightingSettings, type LipSyncSettings, type LiveExpression, type MeshAvatar, type Rig } from 'mesh-avatar';
+import { createMeshAvatar, createVowelDetector, LIVE_EXPRESSIONS, type LightingSettings, type LipSyncSettings, type LiveExpression, type MeshAvatar, type Rig } from 'mesh-avatar';
 import { rmsLevel } from '../live/tracking';
 import { openSampleAvatar } from './project';
 
@@ -43,6 +43,25 @@ export function audioEnvelope(channelData: Float32Array, sampleRate: number, fps
     levels[frame] = rmsLevel(samples, 1);
   }
   return levels;
+}
+
+function audioFrames(buffer: AudioBuffer, fps: number) {
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+  const envelopes = channels.map(channel => audioEnvelope(channel, buffer.sampleRate, fps));
+  const detector = createVowelDetector();
+  return Array.from(envelopes[0], (level, frame) => {
+    let loudest = 0;
+    for (let channel = 1; channel < envelopes.length; channel++) {
+      if (envelopes[channel][frame] > level) {
+        loudest = channel;
+        level = envelopes[channel][frame];
+      }
+    }
+    if (level <= 0.025) return { level, vowel: null, confidence: 0 };
+    const end = Math.min(buffer.length, Math.floor((frame + 1) * buffer.sampleRate / fps));
+    const voice = detector.analyze(channels[loudest].subarray(Math.max(0, end - 2048), end), buffer.sampleRate);
+    return { ...voice, level };
+  });
 }
 
 export function pickWebmMimeType(isTypeSupported: (mime: string) => boolean, options: { withAudio: boolean; transparent: boolean }) {
@@ -231,14 +250,15 @@ async function recordCanvas(avatar: MeshAvatar, output: HTMLCanvasElement, paint
       track = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack;
     }
 
-    let levels: Float32Array | undefined;
+    const voiceFrames = audio ? audioFrames(audio.buffer, fps) : undefined;
+    const applyVoice = (frame: number) => {
+      if (!voiceFrames) return;
+      const voice = voiceFrames[frame - 1];
+      avatar.setVoiceLevel(voice?.level ?? 0);
+      if (voice?.vowel) avatar.setVoiceVowel(voice.vowel, voice.confidence);
+    };
     if (audio) {
       const { context, buffer } = audio;
-      levels = audioEnvelope(buffer.getChannelData(0), buffer.sampleRate, fps);
-      for (let channel = 1; channel < buffer.numberOfChannels; channel++) {
-        const other = audioEnvelope(buffer.getChannelData(channel), buffer.sampleRate, fps);
-        for (let frame = 0; frame < levels.length; frame++) levels[frame] = Math.max(levels[frame], other[frame]);
-      }
       destination = context.createMediaStreamDestination();
       player = context.createBufferSource();
       player.buffer = buffer;
@@ -285,10 +305,10 @@ async function recordCanvas(avatar: MeshAvatar, output: HTMLCanvasElement, paint
       // This keeps mouth motion on the same clock as the recorded audio.
       const due = Math.min(lastFrame, Math.max(frame, Math.floor((performance.now() - start) / interval)));
       for (; frame < due; frame++) {
-        if (levels) avatar.setVoiceLevel(levels[frame - 1] ?? 0);
+        applyVoice(frame);
         avatar.advanceParameters(step);
       }
-      if (levels) avatar.setVoiceLevel(levels[frame - 1] ?? 0);
+      applyVoice(frame);
       avatar.advance(step, fps);
       paint();
       track.requestFrame?.();

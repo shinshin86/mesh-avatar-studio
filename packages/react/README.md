@@ -119,72 +119,33 @@ controls closing speed (each 0–1, default 0.5). Updates retain omitted values 
 avatar reloads. Settings saved in Studio are applied automatically. See the
 [runtime style table](https://github.com/shinshin86/mesh-avatar-studio/tree/main/packages/runtime#mouth-movement).
 
-### Audio file or TTS audio
+### Audio file, TTS or microphone
 
-Use `setVoiceLevel` through the ref for per-frame mouth movement. Replace `/voice.mp3` with an audio file or a TTS audio URL. Cross-origin audio needs CORS headers. This example starts playback from a button and cleans up on unmount.
+Use the element ref to connect a media source. The element disconnects it on unmount.
 
 ```tsx
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { MeshAvatar, type MeshAvatarElement } from 'mesh-avatar-react';
 
 export function VoiceCharacter() {
-  const ref = useRef<MeshAvatarElement>(null);
-  const stop = useRef<() => void>(() => {});
-  useEffect(() => () => stop.current(), []);
-
-  async function playVoice() {
-    stop.current();
-    const el = ref.current;
-    if (!el) return;
-    const audio = new Audio();
-    audio.crossOrigin = 'anonymous';
-    audio.src = '/voice.mp3';
-    const ctx = new AudioContext();
-    const analyser = ctx.createAnalyser();
-    ctx.createMediaElementSource(audio).connect(analyser);
-    analyser.connect(ctx.destination);
-    const data = new Float32Array(analyser.fftSize);
-    let frameId = 0;
-    let stopped = false;
-    const cleanup = () => {
-      if (stopped) return;
-      stopped = true;
-      cancelAnimationFrame(frameId);
-      audio.pause();
-      el.avatar?.setSpeaking(false);
-      el.setVoiceLevel(0);
-      void ctx.close();
-    };
-    stop.current = cleanup;
-    audio.onended = cleanup;
-    audio.onerror = cleanup;
-    try {
-      await ctx.resume();
-      await el.ready;
-      if (stopped) return;
-      await audio.play();
-      if (stopped) { audio.pause(); return; }
-      el.avatar?.setSpeaking(true);
-      const frame = () => {
-        if (stopped) return;
-        analyser.getFloatTimeDomainData(data);
-        const rms = Math.sqrt(data.reduce((sum, value) => sum + value * value, 0) / data.length);
-        el.setVoiceLevel(Math.min(1, rms * 5));
-        frameId = requestAnimationFrame(frame);
-      };
-      frame();
-    } catch (error) {
-      cleanup();
-      console.error(error);
-    }
-  }
+  const avatar = useRef<MeshAvatarElement>(null);
+  const audio = useRef<HTMLAudioElement>(null);
 
   return <>
-    <MeshAvatar ref={ref} style={{ width: 320 }} />
-    <button onClick={() => void playVoice()}>Play voice</button>
+    <MeshAvatar ref={avatar} style={{ width: 320 }} />
+    <audio ref={audio} src="/voice.mp3" crossOrigin="anonymous" onPlay={() => {
+      if (audio.current) avatar.current?.connectAudio(audio.current);
+    }} controls />
   </>;
 }
 ```
+
+`connectAudio()` also accepts a `MediaStream` or `AudioNode` and returns a handle for
+changing gain, turning vowel detection off or disconnecting. Stop the microphone
+tracks separately when you own them. If you analyze your own audio, call
+`ref.current?.setVoiceVowel(vowel, confidence)` to supply a hint and pass `null` to clear it.
+The package re-exports `VoiceVowel`, `AudioLipSyncSource`, `AudioLipSyncOptions` and
+`AudioLipSyncHandle`.
 
 ## Next.js
 

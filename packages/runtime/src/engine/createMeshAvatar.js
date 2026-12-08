@@ -196,7 +196,9 @@ export async function createMeshAvatarImpl(canvas, options) {
     // Speech owns the mouth while active; explicit pose sliders still own all other parameters.
     if (motion.lipOpen !== null) {
       P.mouthOpen = motion.P.mouthOpen;
-      if (!options.preserveMouthForm || parameters.mouthForm === undefined) P.mouthForm = motion.P.mouthForm;
+      if (!options.preserveMouthForm || parameters.mouthForm === undefined || (motion.speaking && motion.voiceHints?.locked)) {
+        P.mouthForm = motion.P.mouthForm;
+      }
     }
     // Live expressions sit above tracking and lip sync; neutral leaves the parameters untouched.
     const expressed = expression.apply(P, dt);
@@ -277,6 +279,8 @@ export async function createMeshAvatarImpl(canvas, options) {
     getParameters() { return { ...lastParameters }; },
     /** 0..1 loudness of the voice being played (e.g. normalised RMS). */
     setVoiceLevel(v) { motion.setVoiceLevel(v); },
+    setVoiceVowel(vowel, confidence) { motion.setVoiceVowel(vowel, confidence); },
+    getVoiceVowel() { return motion.getVoiceVowel(); },
     /** Partial mouth-movement settings; omitted fields retain their current values. */
     setLipSync(settings) { motion.setLipSync(settings); },
     /** true while TTS audio is playing: idle motions pause and the head nods along. */

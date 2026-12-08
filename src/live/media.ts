@@ -1,5 +1,6 @@
 import { createTrackingWorker, type TrackingWorkerMessage } from './face-tracker';
 import { rmsLevel, type FaceResult } from './tracking';
+import { createVowelDetector } from 'mesh-avatar';
 
 export type CameraState = 'stopped' | 'starting' | 'running' | 'cameraBlocked' | 'cameraUnavailable' | 'modelError';
 export type BackgroundTracking = 'backgroundStopped' | 'backgroundSlow' | null;
@@ -143,7 +144,9 @@ export class MicrophoneCapture {
   private stream?: MediaStream;
   private context?: AudioContext;
   private analyser?: AnalyserNode;
-  private samples = new Float32Array(1024);
+  private samples = new Float32Array(2048);
+  private recent = this.samples.subarray(1024);
+  private detector = createVowelDetector();
   private speakingUntil = -Infinity;
   constructor(private onState: (state: MicState) => void) {}
   stop() {
@@ -151,6 +154,7 @@ export class MicrophoneCapture {
     this.stream?.getTracks().forEach(track => track.stop()); this.stream = undefined;
     void this.context?.close().catch(() => undefined); this.context = undefined; this.analyser = undefined;
     this.speakingUntil = -Infinity;
+    this.detector.reset();
     this.onState('micOff');
   }
   async start(deviceId: string) {
@@ -172,12 +176,13 @@ export class MicrophoneCapture {
       this.stop(); this.onState(error instanceof DOMException && error.name === 'NotAllowedError' ? 'micBlocked' : 'micUnavailable');
     }
   }
-  sample(gain: number, now: number) {
-    if (!this.analyser) return { level: 0, speaking: false };
+  sample(gain: number, now: number, detectVowels = true) {
+    if (!this.analyser || !this.context) return { level: 0, speaking: false, vowel: null, confidence: 0 };
     this.analyser.getFloatTimeDomainData(this.samples);
-    const level = rmsLevel(this.samples, gain);
+    const level = rmsLevel(this.recent, gain);
     // The lower release threshold and short hold bridge quiet syllables and breaths.
     if (level >= (now < this.speakingUntil ? 0.035 : 0.075)) this.speakingUntil = now + 180;
-    return { level, speaking: now < this.speakingUntil };
+    const analysis = detectVowels && level > 0.025 ? this.detector.analyze(this.samples, this.context.sampleRate) : null;
+    return { level, speaking: now < this.speakingUntil, vowel: analysis?.vowel ?? null, confidence: analysis?.confidence ?? 0 };
   }
 }

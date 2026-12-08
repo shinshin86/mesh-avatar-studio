@@ -1,4 +1,4 @@
-import { colorHex, LIVE_EXPRESSIONS, loadMeshAvatar, type LiveExpression, type MeshAvatar } from 'mesh-avatar';
+import { colorHex, LIVE_EXPRESSIONS, loadMeshAvatar, type LiveExpression, type MeshAvatar, type VoiceVowel } from 'mesh-avatar';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { Icon } from '../../../src/editor/Icon';
 import { LightHandle, LightingControls, lightingText } from '../../../src/lighting/Controls';
@@ -44,6 +44,8 @@ export function PlayerApp({ language }: { language: PlayerLanguage }) {
   const [options, setOptions] = useState<TrackingOptions>({ mirror: true, sensitivity: 1, smoothing: 0.35 });
   const [cameraState, setCameraState] = useState<CameraState>('stopped');
   const [micState, setMicState] = useState<MicState>('micOff');
+  const [detectVowels, setDetectVowels] = useState(true);
+  const [detectedVowel, setDetectedVowel] = useState<VoiceVowel | null>(null);
   const [tracking, setTracking] = useState(false), [showCamera, setShowCamera] = useState(true);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]), [cameraId, setCameraId] = useState('');
   const [gain, setGain] = useState(1), [calibrated, setCalibrated] = useState(false);
@@ -58,7 +60,7 @@ export function PlayerApp({ language }: { language: PlayerLanguage }) {
   const avatarRef = useRef<MeshAvatar | null>(null);
   const lightRef = useRef(lighting); lightRef.current = lighting;
   const pose = useRef(new FacePose());
-  const controls = useRef({ options, gain, micState }); controls.current = { options, gain, micState };
+  const controls = useRef({ options, gain, micState, detectVowels }); controls.current = { options, gain, micState, detectVowels };
   const refreshDevices = () => { void navigator.mediaDevices?.enumerateDevices().then(setDevices).catch(() => undefined); };
 
   useEffect(() => {
@@ -95,8 +97,11 @@ export function PlayerApp({ language }: { language: PlayerLanguage }) {
         setTracking(sampled.tracking);
         value.setAutoIdle(!sampled.tracking); value.setAutoMotion(!sampled.tracking);
         value.setParameters(sampled.params, sampled.weight);
-        const voice = control.micState === 'micOn' ? microphone.current?.sample(control.gain, now) : null;
+        const voice = control.micState === 'micOn' ? microphone.current?.sample(control.gain, now, control.detectVowels) : null;
         value.setSpeaking(voice?.speaking ?? false); value.setVoiceLevel(voice?.level ?? 0);
+        if (voice?.vowel) value.setVoiceVowel(voice.vowel, voice.confidence);
+      }, () => {
+        if (controls.current.detectVowels && controls.current.micState === 'micOn') setDetectedVowel(value.getVoiceVowel());
       });
       setViewState('ready');
     }).catch((error: unknown) => {
@@ -108,6 +113,12 @@ export function PlayerApp({ language }: { language: PlayerLanguage }) {
     });
     return () => { cancelled = true; loop.current?.stop(); loop.current = null; avatar?.destroy(); avatarRef.current = null; };
   }, [source, fit, canvas]);
+  useEffect(() => {
+    if (!detectVowels || micState !== 'micOn') {
+      avatarRef.current?.setVoiceVowel(null);
+      setDetectedVowel(null);
+    }
+  }, [detectVowels, micState]);
   useEffect(() => { saveLighting(STORAGE_KEY, lighting); avatarRef.current?.setLighting(lighting); }, [lighting]);
   useEffect(() => { avatarRef.current?.setExpression(expression); }, [expression]);
   useEffect(() => {
@@ -232,7 +243,8 @@ export function PlayerApp({ language }: { language: PlayerLanguage }) {
         <video ref={video} autoPlay muted playsInline className={showCamera ? 'camera-preview' : 'camera-preview camera-hidden'} style={{ transform: options.mirror ? 'scaleX(-1)' : undefined }} aria-label={t.cameraPreview} />
       </section>
       <MicrophoneControls language={language} ready={viewState === 'ready'} devices={devices} state={micState}
-        gain={gain} onGainChange={setGain} onStart={id => void microphone.current?.start(id).then(refreshDevices)}
+        gain={gain} onGainChange={setGain} detectVowels={detectVowels} detectedVowel={detectedVowel} onDetectVowelsChange={setDetectVowels}
+        onStart={id => void microphone.current?.start(id).then(refreshDevices)}
         onStop={() => microphone.current?.stop()} />
       <section><h2>{t.background}</h2><select aria-label={t.background} value={background} onChange={event => setBackground(backgroundColor(event.target.value))}>
         <option value="transparent">{t.none}</option><option value="#00ff00">{t.green}</option><option value="#0000ff">{t.blue}</option>{!['transparent', '#00ff00', '#0000ff'].includes(background) && <option value={background}>{t.custom}</option>}

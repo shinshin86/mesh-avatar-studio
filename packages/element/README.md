@@ -96,6 +96,8 @@ el.avatar.setExpression('smile');
 | `lipSync` | Get a copy of explicit mouth-movement overrides, or assign a partial `LipSyncSettings` object. Overrides survive avatar reloads. |
 | `setLipSync(settings)` | Partially updates mouth movement: `granularity`, `openness`, `closeSpeed` (0–1). Omitted fields keep their values. |
 | `setVoiceLevel(value)` | Mouth opening from loudness, 0–1. Retains the value until loading finishes. |
+| `setVoiceVowel(vowel, confidence?)` | Supply a vowel hint for loudness-driven mouth motion, including before loading. Use `null` to clear it. |
+| `connectAudio(source, options?)` | Drives lip sync from an audio element, `MediaStream` or `AudioNode`. Returns a handle with `disconnect()`, `setGain()` and `setDetectVowels()`. |
 | `speak(text, options?)` | Calls `speakKana` after loading. Japanese text animates the mouth without generating audio. Options: `speed`, `loop`. |
 | `play(id)` | Plays a runtime motion after loading. Available IDs are in `el.avatar.motions`. |
 
@@ -178,84 +180,40 @@ for the five Studio styles. These settings apply to text and audio lip sync belo
 
 ### Audio file or TTS audio
 
-Replace `/voice.mp3` with an audio file or a URL returned by your TTS service. Cross-origin audio needs CORS headers. Click the button to start playback.
+Start playback from a user action. Cross-origin audio needs CORS headers.
 
 ```html
-<button id="play-voice">Play voice</button>
+<mesh-avatar></mesh-avatar>
+<audio src="/voice.mp3" controls crossorigin="anonymous"></audio>
 <script type="module">
 await customElements.whenDefined('mesh-avatar');
 const el = document.querySelector('mesh-avatar');
-await el.ready;
-const audio = new Audio();
-audio.crossOrigin = 'anonymous';
-audio.src = '/voice.mp3';
-const ctx = new AudioContext();
-const analyser = ctx.createAnalyser();
-ctx.createMediaElementSource(audio).connect(analyser);
-analyser.connect(ctx.destination);
-const data = new Float32Array(analyser.fftSize);
-function frame() {
-  if (audio.paused || audio.ended) {
-    el.avatar.setSpeaking(false);
-    el.setVoiceLevel(0);
-    return;
-  }
-  analyser.getFloatTimeDomainData(data);
-  el.setVoiceLevel(Math.min(1, Math.sqrt(data.reduce((s, v) => s + v * v, 0) / data.length) * 5));
-  requestAnimationFrame(frame);
-}
-document.querySelector('#play-voice').onclick = async () => {
-  await ctx.resume();
-  await audio.play();
-  el.avatar.setSpeaking(true);
-  frame();
-};
+const audio = document.querySelector('audio');
+const lipSync = el.connectAudio(audio);
 </script>
 ```
+
+You can connect audio before `ready`. The connection survives avatar reloads and ends
+when the element is removed or a new source is connected. Call `lipSync.disconnect()`
+to stop animating from this source, or `lipSync.setDetectVowels(false)` to drive the
+mouth with loudness alone. Analysis runs locally in the browser.
 
 ### Microphone
 
-Start microphone capture from a user action. Microphone access requires HTTPS or localhost and the user's permission. The microphone is not connected to the speakers.
+Request the microphone from a user action on HTTPS or localhost.
 
-```html
-<button id="mic">Start microphone</button>
-<script type="module">
-await customElements.whenDefined('mesh-avatar');
-const el = document.querySelector('mesh-avatar');
-await el.ready;
-let stop;
-document.querySelector('#mic').onclick = async event => {
-  if (stop) {
-    stop();
-    stop = null;
-    event.target.textContent = 'Start microphone';
-    return;
-  }
-  const ctx = new AudioContext();
-  await ctx.resume();
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const analyser = ctx.createAnalyser();
-  ctx.createMediaStreamSource(stream).connect(analyser);
-  const data = new Float32Array(analyser.fftSize);
-  let frameId;
-  el.avatar.setSpeaking(true);
-  const frame = () => {
-    analyser.getFloatTimeDomainData(data);
-    el.setVoiceLevel(Math.min(1, Math.sqrt(data.reduce((s, v) => s + v * v, 0) / data.length) * 5));
-    frameId = requestAnimationFrame(frame);
-  };
-  stop = () => {
-    cancelAnimationFrame(frameId);
-    stream.getTracks().forEach(t => t.stop());
-    void ctx.close();
-    el.avatar.setSpeaking(false);
-    el.setVoiceLevel(0);
-  };
-  frame();
-  event.target.textContent = 'Stop microphone';
-};
-</script>
+```js
+const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+const lipSync = el.connectAudio(stream);
+
+// When finished:
+lipSync.disconnect();
+for (const track of stream.getTracks()) track.stop();
 ```
+
+By default the microphone is analyzed without sending its audio to the speakers.
+The exported types are `VoiceVowel`, `AudioLipSyncSource`, `AudioLipSyncOptions`
+and `AudioLipSyncHandle`.
 
 ### Text only
 

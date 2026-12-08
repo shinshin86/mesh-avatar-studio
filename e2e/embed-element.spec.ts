@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { PNG } from 'pngjs';
-import type { InteractDetail, MeshAvatarElement } from '../packages/element/src/index';
+import type { AudioLipSyncHandle, InteractDetail, MeshAvatarElement, VoiceVowel } from '../packages/element/src/index';
+import { formantSignal } from '../packages/runtime/tests/vowel-signals';
 import { samplePresent, sampleSkipReason } from './sample';
+import { pcmWav } from './voiced-audio';
 
 const sample = `http://127.0.0.1:${process.env.PLAYWRIGHT_SITE_PORT ?? 5174}/mesh-avatar-studio/miko.mavatar`;
 const defaultSrc = 'https://shinshin86.github.io/mesh-avatar-studio/miko.mavatar';
@@ -15,7 +17,8 @@ test.beforeEach(async ({ context, page }) => {
   await context.route('**/*', route => {
     const url = route.request().url();
     if (url === defaultSrc) return route.fetch({ url: sample }).then(response => route.fulfill({ response }));
-    if (new URL(url).hostname !== '127.0.0.1') {
+    const { hostname, protocol } = new URL(url);
+    if (hostname !== '127.0.0.1' && protocol !== 'blob:') {
       requests.push(url);
       return route.abort();
     }
@@ -46,6 +49,61 @@ test('default sample renders, emits load and follows expression attributes', asy
   await page.locator('mesh-avatar').evaluate(el => el.setAttribute('expression', 'wink'));
   expect(await page.evaluate(() => document.querySelector('mesh-avatar')!.avatar!.getExpression().name)).toBe('wink');
   await page.screenshot({ path: 'test-results/embed-element.png' });
+});
+
+test('connects local audio before the avatar loads, carries it across loads and disconnects cleanly', async ({ page }) => {
+  await open(page);
+  const rate = 48000;
+  const voiced = new Float32Array(rate);
+  voiced.set(formantSignal('i', 125, rate, rate * 0.88), rate * 0.06);
+  await page.evaluate(async ({ src, wav }) => {
+    const el = document.createElement('mesh-avatar');
+    el.src = src;
+    const audio = new Audio(URL.createObjectURL(new Blob([new Uint8Array(wav)], { type: 'audio/wav' })));
+    audio.loop = true;
+    const connection = el.connectAudio(audio, { connectToDestination: false });
+    Reflect.set(window, 'lipConnection', connection);
+    Reflect.set(window, 'lipAudio', audio);
+    document.querySelector('#first')!.replaceChildren(el);
+    await audio.play();
+    await el.ready;
+    const installProbe = () => {
+      const avatar = el.avatar!;
+      const seen = { speaking: false, level: 0, vowel: null as VoiceVowel | null };
+      Reflect.set(window, 'lipProbe', seen);
+      const speaking = avatar.setSpeaking.bind(avatar);
+      const level = avatar.setVoiceLevel.bind(avatar);
+      const vowel = avatar.setVoiceVowel.bind(avatar);
+      avatar.setSpeaking = value => { seen.speaking = value; speaking(value); };
+      avatar.setVoiceLevel = value => { seen.level = value; level(value); };
+      avatar.setVoiceVowel = (value, confidence) => { seen.vowel = value; vowel(value, confidence); };
+    };
+    installProbe();
+    el.addEventListener('load', installProbe);
+  }, { src: sample, wav: Array.from(pcmWav(voiced, rate)) });
+  const probe = () => page.evaluate(() => Reflect.get(window, 'lipProbe') as { speaking: boolean; level: number; vowel: VoiceVowel | null });
+  const verifyVoice = async () => {
+    await expect.poll(async () => (await probe()).vowel).toBe('i');
+    await expect.poll(async () => (await probe()).speaking).toBe(true);
+    await expect.poll(async () => (await probe()).level).toBeGreaterThan(0.15);
+    await expect.poll(() => page.evaluate(() => document.querySelector('mesh-avatar')!.avatar!.getParameters().mouthForm)).toBeLessThan(-0.65);
+  };
+  await verifyVoice();
+  await page.evaluate(async () => {
+    const el = document.querySelector('mesh-avatar')!;
+    el.fit = 'cover';
+    await el.ready;
+  });
+  await verifyVoice();
+  await page.evaluate(() => {
+    (Reflect.get(window, 'lipConnection') as AudioLipSyncHandle).disconnect();
+  });
+  expect(await probe()).toEqual({ speaking: false, level: 0, vowel: null });
+  await page.evaluate(() => {
+    const audio = Reflect.get(window, 'lipAudio') as HTMLAudioElement;
+    audio.pause();
+    URL.revokeObjectURL(audio.src);
+  });
 });
 
 test('follows a pointer across the window and clears its influence after idle or disable', async ({ page }) => {

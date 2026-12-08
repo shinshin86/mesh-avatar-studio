@@ -6,6 +6,7 @@ import 'mesh-avatar-element';
 
 export { DEFAULT_SRC, EMOTIONS } from 'mesh-avatar-element';
 export type { MeshAvatarElement, AvatarSource, Emotion, Fit, InteractDetail, LiveExpression, ClothTuning, MeshAvatar as MeshAvatarInstance } from 'mesh-avatar-element';
+export type { AudioLipSyncSource, AudioLipSyncOptions, AudioLipSyncHandle, VoiceVowel } from 'mesh-avatar-element';
 
 export interface MeshAvatarProps extends Omit<HTMLAttributes<MeshAvatarElement>, 'onLoad' | 'onError' | 'children' | 'dangerouslySetInnerHTML'> {
   src?: string;
