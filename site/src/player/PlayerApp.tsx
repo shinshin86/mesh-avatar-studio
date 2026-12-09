@@ -1,4 +1,5 @@
-import { colorHex, LIVE_EXPRESSIONS, loadMeshAvatar, type LiveExpression, type MeshAvatar, type VoiceVowel } from 'mesh-avatar';
+import { ExpressionButtons, expressionLabel } from '../../../src/live/ExpressionButtons';
+import { colorHex, LIVE_EXPRESSIONS, loadMeshAvatar, type AvatarExpressionInfo, type MeshAvatar, type VoiceVowel } from 'mesh-avatar';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { Icon } from '../../../src/editor/Icon';
 import { LightHandle, LightingControls, lightingText } from '../../../src/lighting/Controls';
@@ -39,7 +40,8 @@ export function PlayerApp({ language }: { language: PlayerLanguage }) {
   const [lightingOpen, setLightingOpen] = useState(false);
   const [presets, setPresets] = useState(() => loadLightingPresets(STORAGE_KEY));
   const presetsRef = useRef(presets); presetsRef.current = presets;
-  const [expression, setExpression] = useState<LiveExpression>('neutral');
+  const [expression, setExpression] = useState('neutral');
+  const [expressions, setExpressions] = useState<ReadonlyArray<AvatarExpressionInfo>>();
   const expressionRef = useRef(expression); expressionRef.current = expression;
   const [options, setOptions] = useState<TrackingOptions>({ mirror: true, sensitivity: 1, smoothing: 0.35 });
   const [cameraState, setCameraState] = useState<CameraState>('stopped');
@@ -91,7 +93,11 @@ export function PlayerApp({ language }: { language: PlayerLanguage }) {
     void loadMeshAvatar(canvas, load, { manual: true, fit, preserveMouthForm: true }).then(value => {
       if (cancelled) { value.destroy(); return; }
       avatar = value; avatarRef.current = value; goodSource.current = source;
-      value.setLighting(lightRef.current); value.setExpression(expressionRef.current);
+      value.setLighting(lightRef.current);
+      const current = value.expressions.some(item => item.id === expressionRef.current) ? expressionRef.current : 'neutral';
+      value.setExpression(current);
+      setExpression(current);
+      setExpressions(value.expressions);
       loop.current = runAvatarLoop(value, canvas, (now, dt) => {
         const control = controls.current, sampled = pose.current.sample(now, dt, control.options);
         setTracking(sampled.tracking);
@@ -262,10 +268,10 @@ export function PlayerApp({ language }: { language: PlayerLanguage }) {
         <small>{t.keepVisible}</small>
       </section>
       <details className="live-expression" data-testid="expression-section">
-        <summary><Icon name="face" />{t.expression}{expression !== 'neutral' && <span className="expression-on">{t[expression]}</span>}</summary>
-        <div className="live-expression-body"><div className="expression-buttons" role="group" aria-label={t.expression}>
-          {LIVE_EXPRESSIONS.map((name, i) => <button key={name} type="button" aria-pressed={expression === name} aria-keyshortcuts={String(i + 1)} onClick={() => setExpression(name)}><kbd>{i + 1}</kbd>{t[name]}</button>)}
-        </div><small>{t.expressionHint}</small></div>
+        <summary><Icon name="face" />{t.expression}{expression !== 'neutral' && <span className="expression-on">{expressionLabel(expression, expressions, t)}</span>}</summary>
+        <div className="live-expression-body">
+          <ExpressionButtons expressions={expressions} labels={t} title={t.expression} selected={expression} onSelect={setExpression} />
+          <small>{t.expressionHint}</small></div>
       </details>
       <details className="live-lighting" data-testid="lighting-section" onToggle={event => setLightingOpen(event.currentTarget.open)}>
         <summary><Icon name="light" />{lightingText[language].title}{lighting.enabled && <span className="lighting-on">ON</span>}</summary>

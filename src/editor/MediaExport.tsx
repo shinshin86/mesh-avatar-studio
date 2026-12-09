@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { LIVE_EXPRESSIONS, type LiveExpression, type MeshAvatar } from 'mesh-avatar';
+import { LIVE_EXPRESSIONS, type MeshAvatar } from 'mesh-avatar';
 import { useI18n } from './i18n';
 import { localizedMotion, mediaExportText } from './media-export-i18n';
 import { AudioTooLongError, exportExpressions, exportPng, exportWebm, safeFileSlug, videoMimeType, type RenderOptions, type VideoSource } from './media-export';
@@ -33,7 +33,7 @@ export function MediaExport({ motions, projectKey, ready, onBusyChange, ...previ
   const [height, setHeight] = useState(512);
   const [background, setBackground] = useState<Background>('transparent');
   const [color, setColor] = useState('#000000');
-  const [expression, setExpression] = useState<LiveExpression>('neutral');
+  const [expression, setExpression] = useState('neutral');
   const [mode, setMode] = useState<VideoSource['mode']>('idle');
   const [duration, setDuration] = useState(3);
   const [motion, setMotion] = useState('');
@@ -51,6 +51,10 @@ export function MediaExport({ motions, projectKey, ready, onBusyChange, ...previ
     onBusyChange(false);
   }, [onBusyChange]);
 
+  const customs = preview.customExpressions ?? [];
+  const selected = (LIVE_EXPRESSIONS as readonly string[]).includes(expression) || customs.some(item => item.name === expression)
+    ? expression : 'neutral';
+  const total = LIVE_EXPRESSIONS.length + customs.length;
   const busy = status === 'exporting' || status === 'canceling';
   const videoSupported = videoMimeType({ withAudio: mode === 'audio', transparent: background === 'transparent' }) !== null;
   const motionId = motions?.some(item => item.id === motion) ? motion : motions?.[0]?.id ?? '';
@@ -73,11 +77,11 @@ export function MediaExport({ motions, projectKey, ready, onBusyChange, ...previ
       if (job.current === controller && !signal.aborted) setProgress({ completed, total });
     };
     try {
-      const blob = format === 'png' ? await exportPng(options, expression, signal)
+      const blob = format === 'png' ? await exportPng(options, selected, signal)
         : format === 'zip' ? await exportExpressions(options, signal, showProgress)
-        : await exportWebm(options, expression, source!, fps, signal, showProgress);
+        : await exportWebm(options, selected, source!, fps, signal, showProgress);
       signal.throwIfAborted();
-      const suffix = format === 'png' ? `${expression}.png` : format === 'zip' ? 'expressions.zip' : `${source!.mode}.webm`;
+      const suffix = format === 'png' ? `${selected}.png` : format === 'zip' ? 'expressions.zip' : `${source!.mode}.webm`;
       saveDownload(blob, `${project}-${suffix}`);
       setStatus('done');
     } catch (error) {
@@ -100,8 +104,9 @@ export function MediaExport({ motions, projectKey, ready, onBusyChange, ...previ
         <option value="white">{t.white}</option><option value="custom">{t.custom}</option>
       </select></label>
       {background === 'custom' && <label>{t.color}<input type="color" value={color} onChange={event => setColor(event.target.value)} /></label>}
-      <label>{t.expression}<select value={expression} onChange={event => setExpression(event.target.value as LiveExpression)}>
+      <label>{t.expression}<select value={selected} onChange={event => setExpression(event.target.value)}>
         {LIVE_EXPRESSIONS.map(id => <option key={id} value={id}>{t.expressions[id]}</option>)}
+        {customs.map(({ name, label }) => <option key={name} value={name}>{label ?? name}</option>)}
       </select></label>
     </fieldset>
     <p className="media-export-hint">{t.settings}</p>
@@ -109,7 +114,7 @@ export function MediaExport({ motions, projectKey, ready, onBusyChange, ...previ
       <legend>{t.images}</legend>
       <div className="media-export-actions">
         <button type="button" onClick={() => void start('png')}>{t.png}</button>
-        <button type="button" onClick={() => void start('zip')}>{t.zip}</button>
+        <button type="button" onClick={() => void start('zip')}>{t.zip.replace('COUNT', String(total))}</button>
       </div>
     </fieldset>
     <fieldset disabled={busy} className="media-export-settings">

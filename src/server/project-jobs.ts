@@ -3,19 +3,23 @@ import { execFile } from 'node:child_process';
 import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve, relative, dirname } from 'node:path';
 
+import { parseCustomExpressions } from '../../packages/runtime/src/engine/custom-expressions';
+import { EXTENDED_VARIANTS, isAllowedVariantName, MAX_VARIANT_FILES, variantNamesInSheet } from '../variant-names';
+export { EXTENDED_VARIANTS, isAllowedVariantName };
+
 export const VARIANTS = ['eyes_closed', 'eyes_half', 'eyes_smile', 'eyes_sad', 'eyes_surprise', 'mouth_a', 'mouth_a_half', 'mouth_i', 'mouth_o', 'mouth_angry', 'mouth_sad'] as const;
 export type Tool = 'build-layers' | 'variant-requests' | 'build-sprites';
 export class JobError extends Error {
   constructor(public code: 'dependencies' | 'toolFailed' | 'unsafeFiles', public log: string) { super(code); }
 }
-export type Runner = (root: string, project: string, tool: Tool) => Promise<string>;
+export type Runner = (root: string, project: string, tool: Tool, toolArgs?: readonly string[]) => Promise<string>;
 // opencv-python-headless has no prebuilt wheel for free-threaded builds, so an
 // unconstrained ">=3.10" can resolve to a managed cpython-3.14+freethreaded
 // interpreter (uv's newest match on a machine with nothing cached yet) and fail
 // the pip install. CI already pins 3.12 for the same reason; keep this in sync.
 const PYTHON_SPEC = '>=3.10,<3.14';
-export const runTool: Runner = (root, project, tool) => new Promise((done, reject) => {
-  const args = ['run', '--no-project', '--no-python-downloads', '--python', PYTHON_SPEC, '--with', 'numpy', '--with', 'pillow', '--with', 'opencv-python-headless', resolve(root, `tools/${tool}.py`), project];
+export const runTool: Runner = (root, project, tool, toolArgs = []) => new Promise((done, reject) => {
+  const args = ['run', '--no-project', '--no-python-downloads', '--python', PYTHON_SPEC, '--with', 'numpy', '--with', 'pillow', '--with', 'opencv-python-headless', resolve(root, `tools/${tool}.py`), project, ...toolArgs];
   execFile('uv', args, { cwd: root, timeout: 120_000, maxBuffer: 2 * 1024 * 1024 }, (error, stdout, stderr) => {
     const log = `${stdout}\n${stderr}`.replaceAll(root, '<repo>').replaceAll(homedir(), '~').trim().slice(-12000);
     if (!error) { done(log); return; }
@@ -116,10 +120,10 @@ export async function publish(project: string, stage: string, names: string[]) {
 export interface VariantInput { name: string; data: string }
 export function decodeVariants(value: unknown): { name: string; bytes: Buffer }[] {
   const files = (value as { files?: VariantInput[] })?.files;
-  if (!Array.isArray(files) || !files.length || files.length > VARIANTS.length) throw new Error(`Choose one to ${VARIANTS.length} named PNG files.`);
+  if (!Array.isArray(files) || !files.length || files.length > MAX_VARIANT_FILES) throw new Error(`Choose one to ${MAX_VARIANT_FILES} named PNG files.`);
   const names = new Set<string>();
   return files.map(file => {
-    if (!file || !VARIANTS.some(name => file.name === `${name}.png`) || names.has(file.name) || typeof file.data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(file.data)) throw new Error('Use the variant filenames and PNG images.');
+    if (!file || typeof file.name !== 'string' || !file.name.endsWith('.png') || !isAllowedVariantName(file.name.slice(0, -4)) || names.has(file.name) || typeof file.data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(file.data)) throw new Error('Use the variant filenames and PNG images.');
     names.add(file.name);
     const bytes = Buffer.from(file.data, 'base64');
     if (bytes.length > 24 * 1024 * 1024 || !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw new Error('Use PNG images smaller than 24 MB each.');
@@ -130,9 +134,24 @@ export async function variantState(project: string) {
   let layers: Record<string, unknown> = {};
   try { layers = JSON.parse(await readFile(join(project, 'built/sprites/sprites.json'), 'utf8')).layers ?? {}; }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-  return VARIANTS.map(name => ({ name, present: name.startsWith('eyes_') ? `${name}_0` in layers && `${name}_1` in layers : name in layers }));
+  const present = variantNamesInSheet(layers);
+  const declared = await declaredVariants(project);
+  const names = new Set([...VARIANTS, ...EXTENDED_VARIANTS, ...present, ...declared]);
+  return Array.from(names, name => ({ name, present: present.has(name) }));
 }
-export async function projectJob(root: string, project: string, tool: Tool, files: ReturnType<typeof decodeVariants> = [], runner = runTool) {
+
+export async function declaredVariants(project: string) {
+  try {
+    const { customExpressions } = JSON.parse(await readFile(join(project, 'avatar.json'), 'utf8'));
+    if (customExpressions === undefined) return [];
+    return parseCustomExpressions(customExpressions).flatMap(({ eyes, mouth }) => [eyes, mouth].filter((name): name is string => name !== undefined));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return [];
+  }
+}
+
+export async function projectJob(root: string, project: string, tool: Tool, files: ReturnType<typeof decodeVariants> = [], runner = runTool, args?: readonly string[]) {
   const checkFolder = async () => {
     const base = resolve(root, 'projects');
     if (dirname(project) !== base || await realpath(base) !== base || await realpath(project) !== project) throw new JobError('unsafeFiles', 'The project must be a regular folder inside projects/.');
@@ -140,7 +159,7 @@ export async function projectJob(root: string, project: string, tool: Tool, file
   await checkFolder();
   const stage = await mkdtemp(join(resolve(root, 'projects'), '.studio-job-'));
   try {
-    for (const name of ['source.png', 'rig.json', 'built', 'variants', 'variant-requests', 'variant-masks']) {
+    for (const name of ['source.png', 'rig.json', 'avatar.json', 'built', 'variants', 'variant-requests', 'variant-masks']) {
       const source = join(project, name);
       if (await exists(source)) await copyTree(source, join(stage, name));
     }
@@ -148,7 +167,7 @@ export async function projectJob(root: string, project: string, tool: Tool, file
       await mkdir(join(stage, 'variants'), { recursive: true });
       for (const file of files) await writeFile(join(stage, 'variants', file.name), file.bytes);
     }
-    const log = await runner(root, stage, tool);
+    const log = args?.length ? await runner(root, stage, tool, args) : await runner(root, stage, tool);
     await checkFolder();
     if (tool === 'build-layers') await publish(project, stage, ['built', 'rig.json']);
     if (tool === 'variant-requests') await publish(project, stage, ['variant-requests']);

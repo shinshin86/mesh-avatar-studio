@@ -6,11 +6,11 @@ import { resolve, relative, extname, sep, isAbsolute, dirname } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 // Vite bundles its config before applying aliases, so use the public source entry here.
-import { validateRig, unpackAvatar, validateAvatarFiles, parseManifest } from '../../packages/runtime/src/index';
+import { validateRig, unpackAvatar, validateAvatarFiles, parseCustomExpressions, parseManifest } from '../../packages/runtime/src/index';
 import { packProjectAvatar } from '../../packages/runtime/src/format/project-archive';
 import { checkEntryName } from '../../packages/runtime/src/format/zip';
 import type { LocalProject, LocalProjectEntry } from '../project-types';
-import { decodeVariants, JobError, projectJob, renameResilient, runTool, variantState, VARIANTS, type Runner } from './project-jobs';
+import { declaredVariants, decodeVariants, EXTENDED_VARIANTS, isAllowedVariantName, JobError, projectJob, renameResilient, runTool, variantState, VARIANTS, type Runner } from './project-jobs';
 
 const SAMPLE = 'sample-miko-qipao';
 const displayPath = (path: string) => path === homedir() ? '~' : path.startsWith(`${homedir()}${sep}`) ? `~${path.slice(homedir().length)}` : path;
@@ -151,9 +151,18 @@ export function localProjectMiddleware(root: string, reveal = revealFolder, runn
       await writeFile(temporary, JSON.stringify(rig, null, 2) + '\n', { flag: 'wx' }); await rename(temporary, target);
     } finally { await Promise.all([temporary, backup].map(file => unlink(file).catch(() => undefined))); }
   }
+  async function saveManifest(path: string, name: string, update: (raw: Record<string, unknown>) => Record<string, unknown>) {
+    const target = resolve(path, 'avatar.json'), temporary = resolve(path, `.avatar-${randomUUID()}.tmp`);
+    const raw = await exists(target) ? JSON.parse(await readFile(await checked(path, target), 'utf8'))
+      : { format: 'mesh-avatar', version: 1, name };
+    const manifest = update(raw);
+    try { await writeFile(temporary, JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' }); await rename(temporary, target); }
+    finally { await unlink(temporary).catch(() => undefined); }
+    return relative(root, target).split(sep).join('/');
+  }
   async function requests(path: string, name: string) {
     const items = [];
-    for (const variant of VARIANTS) {
+    for (const variant of new Set([...VARIANTS, ...EXTENDED_VARIANTS, ...await declaredVariants(path)])) {
       const prompt = resolve(path, 'variant-requests', variant, 'prompt.md');
       if (await exists(prompt)) {
         await checked(path, resolve(path, 'variant-requests', variant, 'mask.png'));
@@ -314,9 +323,11 @@ export function localProjectMiddleware(root: string, reveal = revealFolder, runn
       }
       if (req.method === 'GET' && tail.length === 1 && tail[0] === 'variants') {
         const manifest = resolve(path, 'built/sprites/sprites.json'); if (await exists(manifest)) await checked(path, manifest);
+        const avatarManifest = resolve(path, 'avatar.json');
+        if (await exists(avatarManifest)) await checked(path, avatarManifest);
         json(200, { variants: await variantState(path), requests: await requests(path, name) }); return;
       }
-      if (req.method === 'POST' && tail.length === 1 && ['rig', 'lip-sync', 'rebuild', 'variant-requests', 'import-variants'].includes(tail[0])) {
+      if (req.method === 'POST' && tail.length === 1 && ['rig', 'lip-sync', 'expressions', 'rebuild', 'variant-requests', 'import-variants'].includes(tail[0])) {
         if (name === SAMPLE) throw new HttpError(403, 'The sample is read-only.');
         if (!await sourceFile(path)) throw new HttpError(403, 'Source image is missing. This avatar is playback-only.');
         const action = tail[0], body = await readBody(req, action === 'import-variants' ? 36 * 1024 * 1024 : 1024 * 1024);
@@ -325,20 +336,26 @@ export function localProjectMiddleware(root: string, reveal = revealFolder, runn
         if (saving.has(path)) throw new HttpError(409, 'A project operation is already in progress.');
         saving.add(path);
         try {
-          if (action === 'lip-sync') {
-            const target = resolve(path, 'avatar.json'), temporary = resolve(path, `.avatar-${randomUUID()}.tmp`);
-            let raw: Record<string, unknown> = { format: 'mesh-avatar', version: 1, name };
-            if (await exists(target)) raw = JSON.parse(await readFile(await checked(path, target), 'utf8'));
-            const manifest = { ...raw, lipSync: body };
-            try { manifest.lipSync = parseManifest(manifest).lipSync; } catch (error) { throw new HttpError(400, (error as Error).message); }
-            try { await writeFile(temporary, JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' }); await rename(temporary, target); }
-            finally { await unlink(temporary).catch(() => undefined); }
-            json(200, { path: relative(root, target).split(sep).join('/') });
+          if (action === 'lip-sync' || action === 'expressions') {
+            const saved = await saveManifest(path, name, raw => {
+              const manifest = { ...raw };
+              try {
+                if (action === 'lip-sync') manifest.lipSync = parseManifest({ ...raw, lipSync: body }).lipSync;
+                else {
+                  const expressions = parseCustomExpressions(Array.isArray(body) ? body : body?.customExpressions);
+                  if (expressions.length) manifest.customExpressions = expressions;
+                  else delete manifest.customExpressions;
+                }
+              } catch (error) { throw new HttpError(400, (error as Error).message); }
+              return manifest;
+            });
+            json(200, { path: saved });
           }
           else if (action === 'rig') { await saveRig(path, body); json(200, { path: relative(root, resolve(path, 'rig.json')).split(sep).join('/') }); }
           else {
             if (action === 'rebuild' || action === 'variant-requests') await saveRig(path, body?.rig);
-            const result = await projectJob(root, path, action === 'rebuild' ? 'build-layers' : action === 'variant-requests' ? 'variant-requests' : 'build-sprites', files, runner);
+            const args = action === 'variant-requests' && body.extended === true ? ['--extended'] : undefined;
+            const result = await projectJob(root, path, action === 'rebuild' ? 'build-layers' : action === 'variant-requests' ? 'variant-requests' : 'build-sprites', files, runner, args);
             json(200, { ...result, ...(action === 'variant-requests' ? { requests: await requests(path, name) } : {}) });
           }
         } finally { saving.delete(path); }
@@ -346,7 +363,7 @@ export function localProjectMiddleware(root: string, reveal = revealFolder, runn
       }
       if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed.');
       const fileName = tail.join('/');
-      if (!(['avatar.json', 'rig.json', 'rig.draft.json', 'source.png'].includes(fileName) || ['built', 'variants'].includes(tail[0]) || (tail.length === 3 && tail[0] === 'variant-requests' && VARIANTS.includes(tail[1] as typeof VARIANTS[number]) && tail[2] === 'mask.png'))) throw new HttpError(404, 'File not available.');
+      if (!(['avatar.json', 'rig.json', 'rig.draft.json', 'source.png'].includes(fileName) || ['built', 'variants'].includes(tail[0]) || (tail.length === 3 && tail[0] === 'variant-requests' && isAllowedVariantName(tail[1]) && tail[2] === 'mask.png'))) throw new HttpError(404, 'File not available.');
       const mime: Record<string, string> = { '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
       const contentType = mime[extname(fileName)];
       if (!contentType) throw new HttpError(404, 'File not available.');

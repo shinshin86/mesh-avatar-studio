@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { samplePresent, sampleSkipReason } from './sample';
 
@@ -91,4 +93,34 @@ test('a second Live tab for the same project shows a warning on both, and closin
   await expect(page.getByTestId('duplicate-live-page')).toBeVisible({ timeout: 5000 });
   await second.close();
   await expect(page.getByTestId('duplicate-live-page')).toHaveCount(0, { timeout: 8000 });
+});
+
+test('Live controls select a custom expression and relay it to the stream, including HTTP switches', async ({ context, page, request }) => {
+  const { archiveWithSparkle } = await import('./custom-expression-fixture');
+  const sitePort = process.env.PLAYWRIGHT_SITE_PORT ?? 5174;
+  const sample = await request.get(`http://127.0.0.1:${sitePort}/mesh-avatar-studio/miko.mavatar`);
+  const name = `sparkle-${randomUUID()}.mavatar`, file = `projects/${name}`;
+  const query = `avatar=${encodeURIComponent(`/__studio/projects/${name}`)}`;
+  await mkdir('projects', { recursive: true });
+  await writeFile(file, archiveWithSparkle(await sample.body()), { flag: 'wx' });
+  try {
+    await page.goto(`/live.html?${query}`);
+    await expect(page.locator('canvas')).toHaveAttribute('data-state', 'ready');
+    const stream = await context.newPage();
+    await stream.goto(`/stream.html?${query}`);
+    const canvas = stream.locator('canvas');
+    await expect(canvas).toHaveAttribute('data-state', 'ready');
+    const section = page.getByTestId('expression-section');
+    await section.locator('summary').click();
+    const button = section.getByRole('button', { name: 'Starry eyes' });
+    await button.click();
+    await expect(canvas).toHaveAttribute('data-expression', 'sparkle');
+    await page.locator('body').press('1');
+    await expect(canvas).toHaveAttribute('data-expression', 'neutral');
+    const token = await section.getByRole('textbox', { name: /Token/ }).inputValue();
+    const response = await request.post('/__live/expression', { headers: { 'X-Studio-Token': token }, data: { expression: 'sparkle' } });
+    expect(response.ok()).toBe(true);
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(canvas).toHaveAttribute('data-expression', 'sparkle');
+  } finally { await unlink(file); }
 });

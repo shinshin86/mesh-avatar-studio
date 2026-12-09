@@ -42,8 +42,7 @@ test('expression names map to drawn-eye moods, and the live expression wins over
 test('drawn expression eyes replace open and half eyes, and blinks still close them', () => {
   const frame = sprites(eyes('closed', 'half', 'smile', 'angry', 'sad', 'surprise'));
   expect(frame(0.72, 'sad')).toEqual({ covered: [true, true], shown: eyes('sad') });
-  // the angry face keeps the half-closed eye, even if angry eyes were drawn
-  expect(frame(0.72, 'angry').shown).toEqual(eyes('half'));
+  expect(frame(0.72, 'angry').shown).toEqual(eyes('angry'));
   expect(frame(1.22, 'surprise')).toEqual({ covered: [true, true], shown: eyes('surprise') });
   expect(frame(0.1, 'surprise')).toEqual({ covered: [true, true], shown: eyes('closed') });
   expect(frame(0.78, 'sad').shown).toEqual(eyes('sad'));

@@ -5,10 +5,11 @@ import { createRig } from './rig.js';
 import { createRenderer } from './renderer.js';
 import { createPhysics } from './physics.js';
 import { createCloth } from './cloth.js';
-import { createSpriteModule, eyeMood } from './sprites.js';
+import { createSpriteModule, expressionSpriteSpec } from './sprites.js';
 import { createOverlayLayers } from './overlays.js';
-import { Motion } from './motion.js';
-import { ExpressionOverlay } from './expression-overlay.js';
+import { EXPRESSIONS, Motion } from './motion.js';
+import { ExpressionOverlay, OVERLAY_EXPRESSIONS } from './expression-overlay.js';
+import { parseCustomExpressions } from './custom-expressions.ts';
 import { parseExpressionSettings } from './expression-settings.ts';
 import { MOTIONS, IDLE_MOTIONS } from './motions.js';
 
@@ -75,6 +76,7 @@ export async function createMeshAvatarImpl(canvas, options) {
   if (!options.assets && options.assetsBase === undefined) {
     throw new Error('createMeshAvatar requires assets or assetsBase.');
   }
+  const customExpressions = options.customExpressions === undefined ? [] : parseCustomExpressions(options.customExpressions);
   const rig = options.rig;
   const engine = createRig(rig);
   const { IMG, EYES, baseWeights, deformBase, eyePartY, eyePartAlpha,
@@ -184,7 +186,16 @@ export async function createMeshAvatarImpl(canvas, options) {
   motion.onMotion = id => { for (const fn of listeners) fn(id); };
 
   let parameters = {}, parameterWeight = 1, parameterWeights = {}, lastParameters = {};
-  const expression = new ExpressionOverlay(options.expressions === undefined ? undefined : parseExpressionSettings(options.expressions));
+  const expression = new ExpressionOverlay(
+    options.expressions === undefined ? undefined : parseExpressionSettings(options.expressions), customExpressions);
+  const expressions = Object.freeze([
+    ...Object.entries(OVERLAY_EXPRESSIONS).map(([id, motion]) => ({
+      id, label: EXPRESSIONS[motion].label.replace(/^[a-z]/, letter => letter.toUpperCase()), custom: false,
+    })),
+    ...customExpressions.map(({ name, label }) => ({ id: name, label: label ?? name, custom: true })),
+  ]);
+  let userOverlays = [];
+  const syncOverlays = () => overlays?.set([...new Set([...userOverlays, ...(expression.activeCustom?.overlays ?? [])])]);
   let expressionParameters = true;
   const tmp = [0, 0];
   function updateParameters(dt) {
@@ -203,6 +214,11 @@ export async function createMeshAvatarImpl(canvas, options) {
     // Live expressions sit above tracking and lip sync; neutral leaves the parameters untouched.
     const expressed = expression.apply(P, dt);
     const out = expressionParameters ? expressed : P;
+    if (expressionParameters && expression.activeCustom && motion.lipOpen !== null) {
+      // Keep the current syllable when the custom resting mouth is more open than the voice.
+      out.mouthOpen = P.mouthOpen;
+      out.mouthForm = P.mouthForm;
+    }
     lastParameters = out;
     return out;
   }
@@ -230,7 +246,7 @@ export async function createMeshAvatarImpl(canvas, options) {
       }
     }
     // the motion expression is not applied in manual mode, so only the live one counts there
-    const cover = sprites?.update(P, phys, dt, eyeMood(expression.name, motion.mode === 'manual' ? null : motion.expr));
+    const cover = sprites?.update(P, phys, dt, expressionSpriteSpec(expression.activeCustom, expression.name, motion.mode === 'manual' ? null : motion.expr));
     if (cover) for (const ep of eyeParts) if (cover.eyes[ep.eye]) ep.layer.alpha = 0;
     overlays?.update(P, phys, deformBase, tmp);
     const hp = handMesh.pos, hr = handMesh.rest, HF = handFrame(P);
@@ -272,6 +288,7 @@ export async function createMeshAvatarImpl(canvas, options) {
 
   return {
     motions: motionList,
+    expressions,
     setParameters(values, weight = 1, weights = {}) {
       parameters = { ...values }; parameterWeight = Math.min(1, Math.max(0, Number(weight) || 0));
       parameterWeights = Object.fromEntries(Object.entries(weights ?? {}).map(([key, value]) => [key, Math.min(1, Math.max(0, Number(value) || 0))]));
@@ -289,10 +306,30 @@ export async function createMeshAvatarImpl(canvas, options) {
     setEmotion(tag, opts) { motion.setEmotion(tag, opts); },
     /** Live expression layered over tracking (see OVERLAY_EXPRESSIONS); 'neutral' clears it. */
     // parameters:false selects drawn expression sprites without changing numeric parameters.
-    setExpression(name, { parameters = true } = {}) { expression.set(name); expressionParameters = parameters; },
+    setExpression(name, { parameters = true } = {}) {
+      expression.set(name);
+      expressionParameters = parameters;
+      if (customExpressions.length) syncOverlays();
+    },
     /** Show the named overlay layers (built/overlays/overlays.json) and hide the others. */
-    setOverlays(names) { overlays?.set(names); },
-    getExpression() { return { name: expression.name, active: expression.active }; },
+    setOverlays(names) {
+      if (!customExpressions.length) { overlays?.set(names); return; }
+      userOverlays = [...names];
+      syncOverlays();
+    },
+    /**
+     * @overload
+     * @param {{ includeCustom: true }} options
+     * @returns {{ name: string, active: boolean }}
+     */
+    /**
+     * @overload
+     * @returns {{ name: keyof typeof OVERLAY_EXPRESSIONS, active: boolean }}
+     */
+    /** @param {{ includeCustom?: boolean }} [options] */
+    getExpression({ includeCustom = false } = {}) {
+      return { name: includeCustom || !expression.activeCustom ? expression.name : 'neutral', active: expression.active };
+    },
     /** How much the head moves with the voice while speaking (1 = default, calmer below). */
     setTalkGain(g) { motion.talkGain = Math.max(0, Number(g) || 0); },
     /** Play a motion or idle motion by id (see `motions`). */

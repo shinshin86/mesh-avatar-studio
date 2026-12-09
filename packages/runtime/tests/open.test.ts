@@ -162,3 +162,18 @@ test('loadMeshAvatar applies saved mouth settings and lets explicit runtime opti
   expect(vi.mocked(createMeshAvatar).mock.calls.at(-1)?.[1].lipSync).toEqual({ ...lipSync, ...override });
   other.destroy();
 });
+
+
+test('loadMeshAvatar passes custom expressions from an archive or uses an explicit list', async () => {
+  const customExpressions = [{ name: 'sparkle', label: 'Starry eyes' }];
+  const input = packAvatar(files, { manifest: { customExpressions } });
+  const canvas = {} as HTMLCanvasElement;
+  const saved = await loadMeshAvatar(canvas, input);
+  try {
+    expect(vi.mocked(createMeshAvatar)).toHaveBeenLastCalledWith(canvas, expect.objectContaining({ customExpressions }));
+    const overridden = await loadMeshAvatar(canvas, input, { customExpressions: [] });
+    try {
+      expect(vi.mocked(createMeshAvatar)).toHaveBeenLastCalledWith(canvas, expect.objectContaining({ customExpressions: [] }));
+    } finally { overridden.destroy(); }
+  } finally { saved.destroy(); }
+});

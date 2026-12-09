@@ -159,6 +159,24 @@ Live expressions can set their resting mouth opening in `avatar.json.expressions
 surprise is 0.6). `loadMeshAvatar` applies the saved values; explicit option fields override them.
 An entry for `neutral` has no effect and is ignored.
 
+Use `avatar.expressions` to list the eight built-ins followed by the avatar's custom entries.
+Each entry has an `id`, a `label` and a `custom` flag.
+
+```ts
+const avatar = await loadMeshAvatar(canvas, '/avatars/character.mavatar');
+const sparkle = avatar.expressions.find(({ id }) => id === 'sparkle');
+if (sparkle) avatar.setExpression(sparkle.id);
+const current = avatar.getExpression({ includeCustom: true });
+```
+
+Define custom entries in `avatar.json.customExpressions`, or pass `customExpressions` to
+`createMeshAvatar` or `loadMeshAvatar`. An explicit list passed to `loadMeshAvatar` replaces
+the manifest's list. Each entry can include optional eye and closed-mouth sprites, a blink
+flag, numeric face parameters and overlay names. Linked overlays are shown alongside the
+overlays set by the app. The eight optional extended sprite names work without extra manifest
+configuration.
+
+
 ## License
 
 The runtime is MIT licensed; see [LICENSE](./LICENSE). The browser bundle includes [fflate](https://github.com/101arrowz/fflate), with its MIT notice retained in the bundle.

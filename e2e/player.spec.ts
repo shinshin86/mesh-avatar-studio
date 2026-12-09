@@ -189,3 +189,24 @@ test('Japanese player page uses Japanese text and links back to the English page
   await expect(page.getByRole('link', { name: 'English' })).toHaveAttribute('href', '../../play/');
   expect(await readFile(new URL('../site/ja/play/index.html', import.meta.url), 'utf8')).toContain('lang="ja"');
 });
+
+test('player lists custom expressions from an uploaded avatar after the eight built-ins', async ({ context, page, request }) => {
+  const outside = await guardNetwork(context);
+  const { archiveWithSparkle } = await import('./custom-expression-fixture');
+  const archive = archiveWithSparkle(await (await request.get(`${site}miko.mavatar`)).body());
+  await page.goto(`${site}play/`);
+  await ready(page, 'Miko (sample)');
+  await page.getByTestId('player-file').setInputFiles({ name: 'sparkle.mavatar', mimeType: 'application/octet-stream', buffer: archive });
+  await ready(page, 'sparkle.mavatar');
+  const section = page.getByTestId('expression-section');
+  await section.locator('summary').click();
+  const options = section.getByRole('group', { name: 'Expression' }).getByRole('button');
+  await expect(options).toHaveCount(9);
+  await expect(options.last()).toHaveText('Starry eyes');
+  await options.last().click();
+  await expect(options.last()).toHaveAttribute('aria-pressed', 'true');
+  await expect(section.locator('.expression-on')).toHaveText('Starry eyes');
+  await page.locator('body').press('1');
+  await expect(section.locator('.expression-on')).toHaveCount(0);
+  expect(outside).toEqual([]);
+});

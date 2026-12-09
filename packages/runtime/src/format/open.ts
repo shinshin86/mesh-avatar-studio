@@ -117,7 +117,8 @@ export async function loadMeshAvatar(canvas: HTMLCanvasElement, source: AvatarSo
     const expressions = options.expressions === undefined ? loaded.manifest.expressions
       : mergeExpressionSettings(loaded.manifest.expressions, parseExpressionSettings(options.expressions));
     const avatar = await createMeshAvatar(canvas, { ...options, ...(lipSync === undefined ? {} : { lipSync }),
-      ...(expressions === undefined ? {} : { expressions }), rig: loaded.rig, assets: loaded.assets });
+      ...(expressions === undefined ? {} : { expressions }),
+      customExpressions: options.customExpressions ?? loaded.manifest.customExpressions, rig: loaded.rig, assets: loaded.assets });
     const destroy = avatar.destroy.bind(avatar);
     let destroyed = false;
     return Object.assign(avatar, { package: loaded, destroy() {

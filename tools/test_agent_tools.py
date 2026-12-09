@@ -167,6 +167,44 @@ class AgentToolsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"eyes\[0\].roi"):
             edit_masks(self.rig, (100, 100))
 
+    def test_extended_and_custom_requests_and_sprite_build(self):
+        requests = self.project / "variant-requests"
+        result = self.cli("variant-requests", self.project, "--extended")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(list(requests.glob("*/mask.png"))), 19)
+        self.assertIn("え (e)", (requests / "mouth_e/prompt.md").read_text())
+        (self.project / "avatar.json").write_text(json.dumps({"customExpressions": [
+            {"name": "sparkle", "label": "Starry eyes", "eyes": "eyes_sparkle",
+             "blink": False, "mouth": "mouth_smug"},
+            {"name": "safe", "eyes": "eyes_../../escape"},
+        ]}))
+        result = self.cli("variant-requests", self.project)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Prepared 13 variant requests", result.stdout)
+        prompt = (requests / "eyes_sparkle/prompt.md").read_text()
+        self.assertIn("Starry eyes", prompt)
+        self.assertIn("hold their shape during a blink", prompt)
+        self.assertEqual((requests / "eyes_sparkle/mask.png").read_bytes(),
+                         (requests / "eyes_closed/mask.png").read_bytes())
+        self.assertEqual((requests / "mouth_smug/mask.png").read_bytes(),
+                         (requests / "mouth_a/mask.png").read_bytes())
+        variants = self.project / "variants"
+        variants.mkdir()
+        with Image.open(self.project / "source.png") as source:
+            for name, points in [
+                ("eyes_sparkle", [(20, 30), (70, 30)]),
+                ("mouth_smug", [(50, 65)]), ("mouth_e", [(50, 65)]),
+            ]:
+                drawn = source.copy()
+                for point in points:
+                    drawn.putpixel(point, (120, 20, 50, 255))
+                drawn.save(variants / f"{name}.png")
+        result = self.cli("build-sprites", self.project)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("Skipping missing variant: mouth_u", result.stdout)
+        sheet = json.loads((self.project / "built/sprites/sprites.json").read_text())
+        self.assertEqual(set(sheet["layers"]), {"eyes_sparkle_0", "eyes_sparkle_1", "mouth_smug", "mouth_e"})
+
     def test_size_and_outside_changes_reject_without_replacing_outputs(self):
         variants = self.project / "variants"
         variants.mkdir()

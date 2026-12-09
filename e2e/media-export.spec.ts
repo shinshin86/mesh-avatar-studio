@@ -183,14 +183,14 @@ test('exports eight individually rendered expression PNGs in a ZIP', async ({ pa
   const section = await openExport(page);
   const zip = unzipSync(await downloadFile(page, () => section.getByRole('button', { name: 'Export all 8 expressions (ZIP)', exact: true }).click(),
     /-expressions\.zip$/));
-  expect(Object.keys(zip)).toEqual(['neutral.png', 'smile.png', 'shy.png', 'surprise.png', 'halfLidded.png', 'angry.png', 'sad.png', 'wink.png']);
+  expect(Object.keys(zip)).toEqual(['01-neutral.png', '02-smile.png', '03-shy.png', '04-surprise.png', '05-halfLidded.png', '06-angry.png', '07-sad.png', '08-wink.png']);
   const images = Object.fromEntries(Object.entries(zip).map(([name, bytes]) => [name, PNG.sync.read(Buffer.from(bytes))]));
   for (const image of Object.values(images)) {
     expect(image.height).toBe(512);
     expect(image.data[3]).toBe(0);
   }
-  expect(images['smile.png'].data.equals(images['neutral.png'].data)).toBe(false);
-  expect(images['wink.png'].data.equals(images['neutral.png'].data)).toBe(false);
+  expect(images['02-smile.png'].data.equals(images['01-neutral.png'].data)).toBe(false);
+  expect(images['08-wink.png'].data.equals(images['01-neutral.png'].data)).toBe(false);
 });
 
 test('records kana WebM and can cancel a recording without downloading it', async ({ page }) => {

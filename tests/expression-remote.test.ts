@@ -20,6 +20,8 @@ async function call(handler: ReturnType<typeof expressionRemote>, method: string
 
 test('the remote accepts the same expressions as the Live page', () => {
   expect([...REMOTE_EXPRESSIONS]).toEqual(Object.keys(OVERLAY_EXPRESSIONS));
+  expect(expressionMessage({ expression: 'sparkle', project: 'demo' })).toEqual({ expression: 'sparkle', project: 'demo' });
+  expect(expressionMessage(Object.create({ expression: 'sparkle' }))).toBeNull();
   expect(expressionMessage({ expression: 'smile' })).toEqual({ expression: 'smile', project: null });
   for (const bad of [null, [], 'smile', { expression: 'constructor' }, { expression: 'smile', x: 1 }, { expression: 'smile', project: '../a' }, { expression: 'smile', project: 3 }]) expect(expressionMessage(bad)).toBeNull();
 });

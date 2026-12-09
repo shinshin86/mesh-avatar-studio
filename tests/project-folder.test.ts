@@ -1,7 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { openProjectFolder } from '../src/editor/project';
+import { exportAvatar, openProjectFolder } from '../src/editor/project';
 import { directoryFiles, type ProjectDirectory } from '../src/editor/recent-projects';
 import { FolderOpenError, folderOpenError } from '../src/editor/folder-errors';
+import { sampleFiles } from '../packages/runtime/tests/avatar-fixture';
+import { openAvatar } from 'mesh-avatar';
 
 afterEach(() => vi.restoreAllMocks());
 function files() {
@@ -53,4 +55,26 @@ test('directory handles preserve the unreadable file or subdirectory path', asyn
     yield { kind: 'directory', name: 'built', values() { throw new DOMException('Denied', 'NotAllowedError'); } };
   } } as unknown as ProjectDirectory;
   await expect(directoryFiles(nested)).rejects.toMatchObject({ kind: 'unreadableFolder', paths: ['nova/built'] });
+});
+
+
+test('browser-picked project folders carry custom expressions into a playback archive', async () => {
+  const sample = sampleFiles();
+  const manifest = JSON.parse(new TextDecoder().decode(sample['avatar.json']));
+  const customExpressions = [{ name: 'sparkle', label: 'Starry eyes', eyes: 'eyes_surprise', blink: false }];
+  sample['avatar.json'] = new TextEncoder().encode(JSON.stringify({ ...manifest, customExpressions }));
+  const picked = Object.entries(sample).map(([path, bytes]) => {
+    const file = new File([new Uint8Array(bytes)], path.split('/').at(-1)!);
+    Object.defineProperty(file, 'webkitRelativePath', { value: `nova/${path}` });
+    return file;
+  });
+  const project = await openProjectFolder(picked);
+  try {
+    expect(project.customExpressions).toEqual(customExpressions);
+    const archive = await openAvatar(await exportAvatar('Nova', false, picked, { openness: 0.7 }));
+    try {
+      expect(archive.manifest.customExpressions).toEqual(customExpressions);
+      expect(archive.assets['sprites/eyes_surprise_0.png']).toMatch(/^blob:/);
+    } finally { archive.release(); }
+  } finally { project.urls.forEach(url => URL.revokeObjectURL(url)); }
 });

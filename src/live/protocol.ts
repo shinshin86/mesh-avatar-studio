@@ -1,4 +1,4 @@
-import { REMOTE_EXPRESSIONS, type RemoteExpression } from './expression-protocol';
+import { isRemoteExpression, type RemoteExpression } from './expression-protocol';
 import { parameterRanges } from './tracking';
 
 export const LIVE_EVENT = 'studio:live-params';
@@ -26,12 +26,14 @@ export const LIVE_EXPRESSION_EVENT = 'studio:live-expression';
 export interface LiveExpressionMessage { project: string; expression: RemoteExpression; sender: string }
 export function liveExpressionMessage(input: unknown): LiveExpressionMessage | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const prototype = Object.getPrototypeOf(input);
+  if (prototype !== Object.prototype && prototype !== null) return null;
   const data = input as Record<string, unknown>;
-  if (Object.keys(data).some(key => !['project', 'expression', 'sender'].includes(key)) ||
+  if (Reflect.ownKeys(data).length !== 3 || !['project', 'expression', 'sender'].every(key => Object.hasOwn(data, key)) ||
       typeof data.project !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(data.project) ||
       typeof data.sender !== 'string' || !/^[a-z0-9]{8,32}$/.test(data.sender) ||
-      typeof data.expression !== 'string' || !(REMOTE_EXPRESSIONS as readonly string[]).includes(data.expression)) return null;
-  return { project: data.project, expression: data.expression as RemoteExpression, sender: data.sender };
+      !isRemoteExpression(data.expression)) return null;
+  return { project: data.project, expression: data.expression, sender: data.sender };
 }
 
 export class LivePose {

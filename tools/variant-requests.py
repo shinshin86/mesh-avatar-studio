@@ -11,6 +11,10 @@ from pathlib import Path
 from agent_common import (
     ALL_EYE_VARIANTS,
     ALL_MOUTH_VARIANTS,
+    EXTENDED_EYE_VARIANTS,
+    EXTENDED_MOUTH_VARIANTS,
+    custom_variants_from_manifest,
+    is_eye_variant,
     edit_masks,
     inside_repo,
     project_image,
@@ -31,10 +35,26 @@ CHANGES = {
     "mouth_a_half": "Draw the Japanese vowel あ (a) at half openness: a smaller, gently open mouth.",
     "mouth_i": "Draw the Japanese vowel い (i): a wide, narrow open smile with subtle upper teeth.",
     "mouth_o": "Draw the Japanese vowel お (o): a small rounded open mouth.",
+    "eyes_angry": "Draw both eyes glaring, with the inner upper lid slanting down toward the nose and the gaze focused forward. Keep the irises recognizable and the eyebrows unchanged.",
+    "eyes_half_lidded": "Draw both eyes with relaxed, lowered upper lids and a slightly bored gaze. Keep a visible strip of iris and eye white so the expression reads as half-lidded, and keep the eyebrows unchanged.",
+    "eyes_shy": "Draw both eyes open with soft upper lids and a bashful glance down and to the side. Shift both irises consistently and keep the eyebrows unchanged.",
+    "mouth_smile": "Draw a gentle closed smile with both corners curving upward. Keep the original mouth center; do not show teeth or an open gap.",
+    "mouth_shy": "Draw a small, slightly asymmetric closed smile with restrained upward corners. Keep the original mouth center and do not show teeth.",
+    "mouth_half_lidded": "Draw a relaxed closed mouth with a subtle, nearly horizontal line and loose corners. Keep the line centered and do not show teeth.",
+    "mouth_e": "Draw the Japanese vowel え (e), a medium-open mouth wider than あ (a) and taller than い (i), with gently spread corners and a little visible upper teeth.",
+    "mouth_u": "Draw the Japanese vowel う (u), a narrow, softly pursed opening with the corners pulled inward. Keep it centered and visibly narrower than お (o).",
 }
 
 
-def generate(project):
+def custom_change(name, label, blink):
+    if is_eye_variant(name):
+        pose = ("Draw them open so the runtime can blink with its existing closed-eye drawings."
+                if blink else "These eyes hold their shape during a blink, so use the expression's intended open, closed or stylized eye shape.")
+        return f'Draw both eyes for the "{label}" expression. {pose} Keep both eyes in place and the eyebrows unchanged.'
+    return f'Draw the closed mouth for the "{label}" expression. Keep its center in place; the runtime switches to vowel drawings during speech.'
+
+
+def generate(project, extended=False):
     project = inside_repo(project)
     image, rig = project_image(project), read_rig(project)
     if rig["image"] != {"width": image.width, "height": image.height}:
@@ -42,16 +62,19 @@ def generate(project):
     eyes, mouth = edit_masks(rig, image.size)
     output = project / "variant-requests"
     output.mkdir(exist_ok=True)
-    names = (*ALL_EYE_VARIANTS, *ALL_MOUTH_VARIANTS)
+    custom = custom_variants_from_manifest(project)
+    standard = (*ALL_EYE_VARIANTS, *ALL_MOUTH_VARIANTS)
+    extra = (*EXTENDED_EYE_VARIANTS, *EXTENDED_MOUTH_VARIANTS) if extended else ()
+    names = tuple(dict.fromkeys((*standard, *extra, *custom)))
     for name in names:
         folder = output / name
         save_image(
-            rgba_mask((eyes[0] | eyes[1]) if name in ALL_EYE_VARIANTS else mouth),
+            rgba_mask((eyes[0] | eyes[1]) if is_eye_variant(name) else mouth),
             folder / "mask.png",
         )
         prompt = (
             f"Edit the supplied source.png, exactly {image.width} x {image.height} pixels.\n\n"
-            + CHANGES[name]
+            + (CHANGES[name] if name in CHANGES else custom_change(name, *custom[name]))
             + "\n\n"
             "Only fully transparent pixels (alpha = 0) in the supplied mask.png are editable; "
             "opaque pixels are protected. Preserve the original drawing style, line weight, "
@@ -88,9 +111,10 @@ def generate(project):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path)
+    parser.add_argument("--extended", action="store_true", help="Include the optional built-in variants")
     args = parser.parse_args()
     try:
-        generate(args.project)
+        generate(args.project, args.extended)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"variant-requests: {error}", file=sys.stderr)
         return 1

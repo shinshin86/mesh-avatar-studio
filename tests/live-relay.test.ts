@@ -64,8 +64,9 @@ test('the stream follows one Live page until it goes quiet, so two open pages do
 });
 
 const expression = { project: message.project, expression: 'sad', sender: 'aaaaaaaa' };
-test('live expression protocol rejects unknown fields, names and invalid identities', () => {
+test('live expression protocol accepts custom IDs and rejects extra fields, unsafe names and invalid identities', () => {
   expect(liveExpressionMessage(expression)).toEqual(expression);
+  expect(liveExpressionMessage({ ...expression, expression: 'sparkle' })?.expression).toBe('sparkle');
   for (const invalid of [null, [], {}, { ...expression, expression: 'constructor' },
     { ...expression, project: '../private' }, { ...expression, sender: 'short' },
     { ...expression, sender: 123 }, { ...expression, expression: 1 },
@@ -104,7 +105,7 @@ test('expression relay validates and throttles each socket independently from po
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   try {
     const receive = handlers.get(LIVE_EXPRESSION_EVENT)!;
-    receive({ ...expression, expression: 'unknown' }, client);
+    receive({ ...expression, expression: '../invalid' }, client);
     expect(send).not.toHaveBeenCalled();
     receive(expression, client);
     expect(send).toHaveBeenLastCalledWith(LIVE_EXPRESSION_EVENT, expression);

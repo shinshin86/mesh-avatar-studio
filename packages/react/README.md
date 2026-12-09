@@ -58,7 +58,7 @@ export function FilePreview() {
 | --- | --- | --- |
 | `src` | `string` | Miko archive URL when omitted |
 | `source` | `AvatarSource` | File, Blob, ArrayBuffer, Uint8Array, URL or URL string; takes precedence over `src` |
-| `expression` | `LiveExpression` | `neutral`; also `smile`, `shy`, `surprise`, `halfLidded`, `angry`, `sad`, `wink` |
+| `expression` | `string` | Defaults to `neutral`. Accepts any built-in or custom expression ID from the avatar. |
 | `emotion` | `Emotion` | Unset; `happy`, `sad`, `angry`, `surprised`, `relaxed`, `neutral` |
 | `fit` | `Fit` | `contain` or `cover`; defaults to `contain` |
 | `paused` | `boolean` | Pause animation; defaults to `false` |
@@ -91,6 +91,12 @@ Exported types: `MeshAvatarProps`, `MeshAvatarElement`, `MeshAvatarInstance`, `A
 
 `InteractDetail` contains the loaded `avatar` and the selected `motion`, which is `null` when
 no reaction motion is available. Activation is ignored while loading or paused.
+
+An avatar that defines `sparkle` in `avatar.json.customExpressions` can use
+`<MeshAvatar expression="sparkle" />`. The runtime passed to `onLoad` exposes
+`avatar.expressions` for building your own controls. Import `CustomExpression`,
+`CustomExpressionParameters`, or `AvatarExpressionInfo` for typed definitions.
+
 
 ## Ref methods
 

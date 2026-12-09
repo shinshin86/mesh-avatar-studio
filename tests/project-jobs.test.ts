@@ -109,3 +109,54 @@ test('tools use execFile with a fixed argument array, and missing dependencies r
   });
   await expect(runTool(root, project, 'build-sprites')).rejects.toMatchObject({ code: 'dependencies' });
 });
+
+test('custom expression saves preserve metadata and remove only the empty optional key', async () => {
+  const manifest = { format: 'mesh-avatar', version: 1, name: 'Nova', author: 'Author', license: 'Terms',
+    lipSync: { smoothing: 0.4 }, expressions: { surprise: { mouthOpen: 0.5 } }, futureField: true };
+  const path = join(project, 'avatar.json');
+  await writeFile(path, JSON.stringify(manifest));
+  const call = api(vi.fn()), route = '/__studio/projects/nova/expressions';
+  const expressions = [{ name: 'sparkle', label: 'Sparkle', eyes: 'eyes_sparkle', blink: false, overlays: ['stars'] }];
+  expect((await call(route, { customExpressions: expressions })).status).toBe(200);
+  expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({ ...manifest, customExpressions: expressions });
+  expect((await call(route, [{ name: 'prototype' }])).status).toBe(400);
+  expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({ ...manifest, customExpressions: expressions });
+  expect((await call(route, [])).status).toBe(200);
+  expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(manifest);
+});
+
+test('optional variant import and request state include drawn and declared sprite names', async () => {
+  const manifest = { format: 'mesh-avatar', version: 1, name: 'Nova',
+    customExpressions: [{ name: 'sparkle', eyes: 'eyes_sparkle', mouth: 'mouth_missing' }] };
+  await writeFile(join(project, 'avatar.json'), JSON.stringify(manifest));
+  await mkdir(join(project, 'built/sprites'));
+  await writeFile(join(project, 'built/sprites/sprites.json'), JSON.stringify({ layers: {
+    eyes_sparkle_0: [], eyes_sparkle_1: [], eyes_incomplete_0: [], mouth_e: [], mouth_smug: [],
+  } }));
+  const runner: Runner = vi.fn(async (_root, stage, tool, args) => {
+    expect(tool).toBe('variant-requests');
+    expect(args).toEqual(['--extended']);
+    expect(JSON.parse(await readFile(join(stage, 'avatar.json'), 'utf8'))).toEqual(manifest);
+    for (const name of ['eyes_shy', 'eyes_sparkle']) {
+      const target = join(stage, 'variant-requests', name);
+      await mkdir(target, { recursive: true });
+      await writeFile(join(target, 'prompt.md'), name);
+      await writeFile(join(target, 'mask.png'), 'mask');
+    }
+    return 'prepared';
+  });
+  const call = api(runner), base = '/__studio/projects/nova';
+  expect((await call(`${base}/variant-requests`, { rig: fixture, extended: true })).status).toBe(200);
+  const state = JSON.parse((await call(`${base}/variants`, {}, 'GET')).body);
+  expect(state.requests.map((item: { name: string }) => item.name)).toEqual(['eyes_shy', 'eyes_sparkle']);
+  expect(state.variants).toEqual(expect.arrayContaining([
+    { name: 'eyes_sparkle', present: true }, { name: 'mouth_e', present: true }, { name: 'eyes_shy', present: false },
+    { name: 'mouth_smug', present: true }, { name: 'mouth_missing', present: false },
+  ]));
+  expect(state.variants).not.toContainEqual({ name: 'eyes_incomplete', present: true });
+  expect((await call(`${base}/variant-requests/eyes_sparkle/mask.png`, {}, 'GET')).body).toBe('mask');
+  expect((await call(`${base}/variant-requests/eyes_%2fpath/mask.png`, {}, 'GET')).status).toBe(400);
+  const data = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).toString('base64');
+  expect(decodeVariants({ files: ['mouth_e.png', 'eyes_sparkle.png'].map(name => ({ name, data })) })).toHaveLength(2);
+  expect(() => decodeVariants({ files: [{ name: 'eyes_../local.png', data }] })).toThrow();
+});

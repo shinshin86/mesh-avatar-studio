@@ -167,7 +167,7 @@ Open **Export** in the Studio header and choose **Images & video**. Select an ou
 height, background, and expression. The export uses the current pose sliders, overlays,
 lighting, and mouth movement settings.
 
-- **PNG** downloads one image. **Export all 8 expressions (ZIP)** downloads one PNG per expression.
+- **PNG** downloads one image. **Export all expressions (ZIP)** downloads one PNG per built-in and custom expression, ordered from `01-neutral.png` through the last expression.
   Both support transparent, green, white, and custom backgrounds.
 - **WebM** records at 30 or 60 fps. Choose idle animation, a built-in motion, kana lip sync,
   or a local audio file up to 60 seconds. Audio export includes the audio track. Use **Cancel**
@@ -252,6 +252,25 @@ or microphone, while the eyes, brows and blush hold the expression. Switching fa
 An expression also reaches the stream view without the camera or microphone. Brows hidden
 under bangs show less difference between Half-lidded, Angry and Sad.
 
+### Extended variants and custom expressions
+
+Open **Variants → Extended & custom expressions (optional)** in Studio. Select **Extended
+variants (optional)** to include the eight extra drawings in mask and prompt generation.
+The optional drawings cover angry, half-lidded and shy eyes, smile, shy and half-lidded closed
+mouths, and the “e” and “u” vowels.
+
+In a writable local project, add a custom expression by ID and optionally set a display label,
+eye and mouth drawings, face parameters and linked overlays. **Keep blinking** controls whether
+the custom eye drawing switches to a standard blink. After saving, use **Prepare masks & prompts**
+and import the resulting full-size PNG files. Preview a saved expression using its **Preview**
+button. The same expressions appear in Studio media exports, Live and its OBS stream view,
+the Browser Player, and embeds. Keys **1–8** still select the built-ins in Live and Player.
+
+The runtime lists built-ins followed by custom expressions in `avatar.expressions`, with
+`id`, `label` and `custom` on each entry. Pass an ID to `avatar.setExpression(id)` and
+use `avatar.getExpression({ includeCustom: true })` to read the selected ID. See the
+[manifest and sprite format](format.md#custom-expressions).
+
 ### Switching expressions from other apps
 
 Keyboard-shortcut apps and button panels such as Stream Deck can switch expressions while
@@ -264,7 +283,7 @@ token. Each request is:
 - `POST` to the request URL, for example `http://127.0.0.1:5173/__live/expression`
 - the header `X-Studio-Token: <token>` (or `Authorization: Bearer <token>`)
 - a JSON body such as `{"expression": "smile"}`. Names: `neutral`, `smile`, `shy`, `surprise`,
-  `halfLidded`, `angry`, `sad`, `wink`. Add `"project": "<name>"` to reach only the Live page
+  `halfLidded`, `angry`, `sad`, `wink`, and any custom ID defined by the avatar. Add `"project": "<name>"` to reach only the Live page
   for that project.
 
 Sending the expression already shown keeps it; send `neutral` to return to the normal face.

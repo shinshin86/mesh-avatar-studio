@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import fixture from 'virtual:sample-rig';
 import { EditorCanvas } from './EditorCanvas';
 import { setAt } from './model';
-import { DEFAULT_LIGHTING, type Rig, type LipSyncSettings, parseRig, validateRig } from 'mesh-avatar';
+import { DEFAULT_LIGHTING, type Rig, type LipSyncSettings, type CustomExpression, parseRig, validateRig } from 'mesh-avatar';
 import { Preview, type PreviewExportContext } from './Preview';
 import { RigHistory, downloadRig } from './history';
-import { openProjectFolder, saveLipSync, openLocalProject, renameProject, RenameError, copySample, localProjects, projectAction, sampleImagesAvailable, sampleSourceUrl, repositoryContext, runProjectJob, ProjectJobError, importAvatar, exportAvatar, type ProjectJob, type LocalProject, type LocalProjectEntry } from './project';
+import { openProjectFolder, saveCustomExpressions, saveLipSync, openLocalProject, renameProject, RenameError, copySample, localProjects, projectAction, sampleImagesAvailable, sampleSourceUrl, repositoryContext, runProjectJob, ProjectJobError, importAvatar, exportAvatar, type ProjectJob, type LocalProject, type LocalProjectEntry } from './project';
 import { ExportAvatar, ImportAvatar } from './AvatarTransfer';
 import { archiveText } from './archive-i18n';
 import { folderOpenError } from './folder-errors';
@@ -38,6 +38,9 @@ function Workspace() {
   const [history] = useState(() => new RigHistory(parseRig(fixture)));
   const [rig, setRig] = useState(history.present);
   const [lipSync, setLipSync] = useState<LipSyncSettings | undefined>();
+  const [customExpressions, setCustomExpressions] = useState<CustomExpression[]>([]);
+  const [previewExpression, setPreviewExpression] = useState('neutral');
+  const [overlayNames, setOverlayNames] = useState<string[]>([]);
   const [savedLipSync, setSavedLipSync] = useState<string | undefined>();
   const [savedRig, setSavedRig] = useState(() => JSON.stringify(history.present));
   const pickedFiles = useRef<File[] | undefined>(undefined);
@@ -62,7 +65,7 @@ function Workspace() {
   const [focusRequest, setFocusRequest] = useState<{ group: string; id: number }>();
   const [mouthSprites, setMouthSprites] = useState(true), [mouthRequest, setMouthRequest] = useState(0);
   const [job, setJob] = useState<ProjectJob | null>(null);
-  const jobRef = useRef<ProjectJob | 'transfer' | null>(null);
+  const jobRef = useRef<ProjectJob | 'transfer' | 'expressions' | null>(null);
   const [rebuildError, setRebuildError] = useState<ProjectJobError | null>(null);
   useEffect(() => { void repositoryContext().then(context => { setRootPath(context?.rootPath); }); }, []);
   const [recent, setRecent] = useState(readRecent);
@@ -153,6 +156,7 @@ function Workspace() {
       const project = await openProjectFolder(files);
       projectOpened.current = true;
       setLipSync(project.lipSync); setSavedLipSync(JSON.stringify(project.lipSync));
+      setCustomExpressions(project.customExpressions ?? []); setPreviewExpression('neutral');
       if (project.rig) {
         history.load(project.rig); setRig(history.present); setDragStale(null);
         setSavedRig(JSON.stringify(project.rig));
@@ -194,6 +198,7 @@ function Workspace() {
       const project = await openLocalProject(entry);
       projectOpened.current = true;
       setLipSync(project.lipSync); setSavedLipSync(JSON.stringify(project.lipSync));
+      setCustomExpressions(project.customExpressions ?? []); setPreviewExpression('neutral');
       history.load(project.rig!); setRig(history.present); setDragStale(null); setBuiltSignature(layerSignature(project.rig!));
       setSavedRig(JSON.stringify(project.rig)); pickedFiles.current = undefined;
       setSelected(null); setLocalProject(entry); setPickedName('');
@@ -319,7 +324,7 @@ function Workspace() {
     // Keep the canvas mounted, its view, selection and the existing undo/redo stack.
     history.replacePresent(loaded.rig!); setRig(history.present); setDragStale(null);
     setSavedRig(JSON.stringify(loaded.rig));
-    setBuiltSignature(layerSignature(loaded.rig!)); setAssets(loaded.assets); setLocalProject(fresh); setProjects(list); setRebuildError(null);
+    setBuiltSignature(layerSignature(loaded.rig!)); setAssets(loaded.assets); setCustomExpressions(loaded.customExpressions ?? []); setLocalProject(fresh); setProjects(list); setRebuildError(null);
   };
   useEffect(() => {
     if (!import.meta.hot || !localProject) return;
@@ -338,7 +343,7 @@ function Workspace() {
           const loaded = await openLocalProject(fresh);
           if (!active || generation !== revision || jobRef.current) return;
           // Sprite changes must not discard unsaved outlines, selection, view or undo history.
-          setAssets(loaded.assets); setLocalProject(fresh); setProjects(list);
+          setAssets(loaded.assets); setCustomExpressions(loaded.customExpressions ?? []); setLocalProject(fresh); setProjects(list);
           setNotice({ key: 'variantsReloaded' });
         } catch {
           if (!active || generation !== revision || jobRef.current) return;
@@ -351,11 +356,11 @@ function Workspace() {
     import.meta.hot.on('studio:variants-changed', changed);
     return () => { active = false; clearTimeout(timer); import.meta.hot?.off('studio:variants-changed', changed); };
   }, [localProject?.name]);
-  const runJob = async (action: ProjectJob, files?: File[]) => {
+  const runJob = async (action: ProjectJob, files?: File[], extended = false) => {
     if (!localProject || localProject.readOnly || jobRef.current || saving) throw new ProjectJobError('toolFailed');
     jobRef.current = action; setJob(action);
     try {
-      const result = await runProjectJob(localProject, action, history.present, files);
+      const result = await runProjectJob(localProject, action, history.present, files, extended);
       if (action !== 'variant-requests') {
         try { await reloadInPlace(localProject); }
         catch { throw new ProjectJobError('reloadFailed', t.reloadFailed); }
@@ -379,12 +384,22 @@ function Workspace() {
       objectUrls.current.forEach(url => URL.revokeObjectURL(url)); objectUrls.current = [];
       projectOpened.current = true; setSourceUrl(loaded.sourceUrl); setAssets(loaded.assets);
       setLocalProject(entry); setPickedName(''); setChecking(false); setRebuildError(null);
+      setCustomExpressions(loaded.customExpressions ?? []); setPreviewExpression('neutral');
       setSavedRig(JSON.stringify(loaded.rig)); pickedFiles.current = undefined;
       setProjects(await localProjects());
       remember({ id: `server:${entry.name}`, kind: 'server', name: entry.name, serverName: entry.name, relativePath: entry.relativePath, lastOpened: new Date().toISOString() });
     } catch { setError({ kind: 'continueError', paths: [] }); }
     finally { jobRef.current = null; setOpening(false); }
   };
+  const updateCustomExpressions = async (next: CustomExpression[], active: string) => {
+    if (!localProject || localProject.readOnly || localProject.hasSource === false || jobRef.current || saving || opening) throw new Error();
+    jobRef.current = 'expressions'; setSaving(true);
+    try {
+      await saveCustomExpressions(localProject, next);
+      setCustomExpressions(next); setPreviewExpression(active);
+    } finally { jobRef.current = null; setSaving(false); }
+  };
+  const activeExpression = customExpressions.some(item => item.name === previewExpression) ? previewExpression : 'neutral';
   const playbackOnly = localProject?.hasSource === false;
   const busy = job !== null || opening || archiveBusy;
   const projectKey = localProject?.name ?? (pickedName || 'sample-miko-qipao');
@@ -461,7 +476,7 @@ function Workspace() {
         </details>
         <ExportAvatar busy={busy || saving} available={!!rootPath || !!pickedFiles.current} writable={writable} dirty={dirty}
           stale={changed.length > 0} onExport={exportFile} media={{
-            projectKey, rig, assets, lipSync, lighting: currentPreview?.lighting ?? DEFAULT_LIGHTING,
+            projectKey, rig, assets, lipSync, customExpressions, lighting: currentPreview?.lighting ?? DEFAULT_LIGHTING,
             shownOverlays: currentPreview?.shownOverlays ?? [], parameters: currentPreview?.parameters ?? {}, motions: currentPreview?.motions,
             ready: !!(sourceUrl || assets) && !busy && !saving && currentPreview?.ready === true,
           }} />
@@ -511,9 +526,9 @@ function Workspace() {
         </div>
       </section>}
       <div className="right-column">
-        <Preview key={projectKey} projectKey={projectKey} rig={rig} assets={assets} lipSync={lipSync} onLipSyncChange={setLipSync}
+        <Preview key={projectKey} projectKey={projectKey} rig={rig} assets={assets} lipSync={lipSync} customExpressions={customExpressions} expression={activeExpression} onOverlayNames={setOverlayNames} onLipSyncChange={setLipSync}
           onExportContext={setPreviewExport} hasMouthSprites={mouthSprites} onDrawMouth={playbackOnly ? undefined : () => setMouthRequest(value => value + 1)} />
-        {!playbackOnly && <VariantsPanel project={localProject} projectPath={localProject?.relativePath ?? (pickedName ? `<${pickedName}>` : 'samples/miko-qipao')} assets={assets} rootPath={rootPath} busy={busy || saving} stale={changed.length > 0} onRun={runJob} mouthRequest={mouthRequest} onMouthPresence={setMouthSprites} />}
+        {(!playbackOnly || customExpressions.length > 0) && <VariantsPanel project={localProject} projectPath={localProject?.relativePath ?? (pickedName ? `<${pickedName}>` : 'samples/miko-qipao')} assets={assets} rootPath={rootPath} busy={busy || saving} stale={changed.length > 0} onRun={runJob} customExpressions={customExpressions} activeExpression={activeExpression} onPreviewExpression={setPreviewExpression} onSaveExpressions={updateCustomExpressions} overlayNames={overlayNames} mouthRequest={mouthRequest} onMouthPresence={setMouthSprites} />}
         {!localProject && !pickedName && <details className="panel new-illustration"><summary>{t.newIllustration}</summary><AskAgent newProject rootPath={rootPath} /></details>}
         {!playbackOnly && <aside className="panel inspector" inert={busy}>
           <div className="selection-heading"><h2>{selectedPart?.[0] ?? t.selection}</h2></div>

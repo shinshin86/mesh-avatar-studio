@@ -141,7 +141,7 @@ uv run tools/variant-requests.py projects/<name>
 
 `projects/<name>/variant-requests/` に、差分ごと(閉じ目 / 半目 / 笑い目、口の あ・半開きの あ・い・お、悲しみ / 驚きの表情の目、怒り / 悲しみの閉じた口)に編集マスク、プロンプト、README を書き出します。
 
-表情の目(`eyes_sad`、`eyes_surprise`)と閉じた口(`mouth_angry`、`mouth_sad`)は任意で、ユーザーに頼まれたときだけ作ります。目には眉を含まない目のマスクを使います。リグが表情ごとに眉を動かすので、眉まで描くと二重に表示されてしまいます。口には口のマスクを使い、閉じた口のままにします。怒りと半目の表情は `eyes_half` を使うので、目を別に描く必要はありません。
+表情の目(`eyes_sad`、`eyes_surprise`)と閉じた口(`mouth_angry`、`mouth_sad`)は任意で、ユーザーに頼まれたときだけ作ります。目には眉を含まない目のマスクを使います。リグが表情ごとに眉を動かすので、眉まで描くと二重に表示されてしまいます。口には口のマスクを使い、閉じた口のままにします。怒りと半目の表情は、追加差分がなければ `eyes_half` を使います。
 
 生成する前にユーザーに確認してください。画像生成では `source.png` とマスクを生成ツールに送ります。断られたらここで作業を止めます。差分がなくてもアバターは動きます。
 
@@ -155,6 +155,16 @@ uv run tools/variant-requests.py projects/<name>
 uv run tools/build-sprites.py projects/<name>
 ```
 受け入れた差分を `built/sprites/` に切り出します。もう一度ポーズを描き出すと(ステップ5)、`angry`、`sad`、`surprise` のフレームに表情の目と口が出ます。
+
+### 任意の追加差分とカスタム表情
+
+目や閉じた口の追加差分、母音「え」「う」が必要な場合は、
+`uv run tools/variant-requests.py projects/<name> --extended` を実行します。
+カスタム表情は Studio の「追加差分とカスタム表情（任意）」か `avatar.json.customExpressions` で定義できます。
+差分リクエストには、カスタムの目・口のマスクと、表示名や瞬きの設定を反映したプロンプトが含まれます。
+たとえば `sparkle` の差分は `variants/` に `eyes_sparkle.png` と `mouth_sparkle.png` として保存します。
+元画像と同じサイズの PNG を置いて `build-sprites.py` を実行し、Studio で表情・瞬き・母音への切り替えを確認します。
+[ファイル形式](format.md#custom-expressions)
 
 ## 任意 — 衣服の縫い目と段
 

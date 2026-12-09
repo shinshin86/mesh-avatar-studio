@@ -26,7 +26,7 @@ test('stream selects sprites without reapplying expressions to final Live number
   vi.stubGlobal('document', { documentElement: { style: {} }, querySelector: () => canvas });
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   await import('../src/live/stream');
-  const avatar = { setExpression: vi.fn(), setAutoIdle: vi.fn(), setAutoMotion: vi.fn(), setParameters: vi.fn() };
+  const avatar = { expressions: [{ id: 'neutral' }, { id: 'sad' }, { id: 'sparkle' }], setExpression: vi.fn(), setAutoIdle: vi.fn(), setAutoMotion: vi.fn(), setParameters: vi.fn() };
   const message = { project: 'test', expression: 'sad', sender: 'aaaaaaaa' };
   state.receiveExpression!(message);
   state.receivePose!({ project: 'test', sender: message.sender, params: { angleY: -6, eyeROpen: 0.72 }, t: 0 });
@@ -34,6 +34,13 @@ test('stream selects sprites without reapplying expressions to final Live number
   expect(avatar.setExpression).toHaveBeenLastCalledWith('sad', { parameters: false });
   expect(avatar.setParameters).toHaveBeenLastCalledWith({ angleY: -6, eyeROpen: 0.72 });
   expect(canvas.dataset.expression).toBe('sad');
+  state.receiveExpression!({ ...message, expression: 'sparkle' });
+  state.beforeFrame!(avatar, 1, 0.016);
+  expect(canvas.dataset.expression).toBe('sparkle');
+  expect(avatar.setExpression).toHaveBeenLastCalledWith('sparkle', { parameters: false });
+  state.receiveExpression!({ ...message, expression: 'missing' });
+  state.beforeFrame!(avatar, 2, 0.016);
+  expect(canvas.dataset.expression).toBe('neutral');
   clock.mockReturnValue(1001);
   state.beforeFrame!(avatar, 1001, 0.016);
   expect(avatar.setExpression).toHaveBeenLastCalledWith('neutral', { parameters: false });

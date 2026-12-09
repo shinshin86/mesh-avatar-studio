@@ -532,3 +532,22 @@ test('mouth settings apply before loading, merge partial updates and survive fit
   expect(result.rejected).toBe(true);
   expect(result.retained).toEqual({ granularity: 0, openness: 1, closeSpeed: 0 });
 });
+
+test('applies an initial custom expression once its avatar is loaded without warning', async ({ context, page, request }) => {
+  const { archiveWithSparkle } = await import('./custom-expression-fixture');
+  const custom = archiveWithSparkle(await (await request.get(sample)).body());
+  await context.route('**/sparkle.mavatar', route => route.fulfill({ contentType: 'application/octet-stream', body: custom }));
+  await page.goto('/e2e/fixtures/embed.html');
+  const warnings: string[] = [];
+  page.on('console', message => { if (message.type() === 'warning' && message.text().includes('ignores expression')) warnings.push(message.text()); });
+  await page.locator('mesh-avatar').evaluate(el => {
+    (el as MeshAvatarElement).src = '/sparkle.mavatar';
+    el.setAttribute('expression', 'sparkle');
+  });
+  await expect.poll(() => page.locator('mesh-avatar').evaluate(async el => {
+    const avatar = await (el as MeshAvatarElement).ready;
+    return avatar.getExpression({ includeCustom: true }).name;
+  })).toBe('sparkle');
+  await drawn(page);
+  expect(warnings).toEqual([]);
+});
