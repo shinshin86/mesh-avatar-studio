@@ -16,16 +16,18 @@ export function AskAgent({ rootPath, projectPath, target = ['eyes', 'mouth'], ne
   };
   const agent = newProject || recipient === 'codex' ? 'Codex' : 'Claude Code';
   const path = projectPath ?? 'projects/my-avatar';
-  const targets = target.map(group => ({ eyes: t.agentEyes, expression: t.agentExpression, mouth: t.agentMouth })[group]);
-  if (extended) targets.push(t.extendedVariants);
-  if (customSprites.length) targets.push(t.customExpressions);
+  const list = new Intl.ListFormat(locale);
+  const groups = target.map(group => ({ eyes: t.agentEyes, expression: t.agentExpression, mouth: t.agentMouth })[group]);
+  const targets = groups.length ? [t.agentVariantTarget.replace('GROUPS', list.format(groups))] : [];
+  if (extended) targets.push(t.agentExtendedTarget);
+  if (customSprites.length) targets.push(t.agentCustomTarget);
   const instruction = newProject ? t.agentNewPrompt : recipient === 'codex' ? t.agentCodexPrompt : t.agentClaudePrompt;
   const copySample = readOnlySource ? t.agentCopySample.replace('SOURCE', readOnlySource).replace('PROJECT', path) : '';
   const additional = [
     extended && t.agentExtended,
     customSprites.length > 0 && t.agentCustomExpressions.replace('SPRITES', customSprites.join(', ')),
   ].filter(Boolean);
-  const prompt = [copySample + instruction.replace('PROJECT', path).replace('TARGET', new Intl.ListFormat(locale).format(targets)), ...additional].join('\n');
+  const prompt = [copySample + instruction.replace('PROJECT', path).replace('TARGET', list.format(targets)), ...additional].join('\n');
   return <section className="ask-agent" data-testid={newProject ? 'ask-agent-new' : 'ask-agent-variants'} aria-label={t.askAgent}>
     <p className="agent-instruction">{t.agentInstruction.replace('AGENT', agent)}</p>
     {rootPath ? <div className="agent-folder-actions"><CopyButton value={rootPath} label={t.copyFolderPath} /><button type="button" onClick={() => { void reveal(); }}>{t.showFolder}</button></div> : <p className="workflow-note">{t.rootUnavailable}</p>}

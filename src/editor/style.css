@@ -211,26 +211,25 @@ main:has(.stale) .editor-panel, main:has(.stale) .parts-panel { height: calc(100
 .variants-content > p { color: var(--muted); }
 .variant-choices { display: grid; gap: 8px; margin: 12px 0; }
 .variant-choices > label { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
-.variant-choices small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
-.variant-count, .extended-variant-count { margin-left: auto; flex-shrink: 0; color: var(--muted); font-size: 11px; }
+.variant-choices small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.variant-count { margin-left: auto; flex-shrink: 0; color: var(--muted); font-size: 11px; }
 .manual-variants { margin-top: 14px; font-size: 11px; color: var(--muted); }
 .manual-variants > summary { cursor: pointer; }
 .manual-variants > p { line-height: 1.6; }
 .advanced-variants { margin-top: 14px; }
-.advanced-agent { margin-bottom: 10px; }
 .advanced-variants summary { cursor: pointer; }
 .advanced-variants > summary { color: var(--muted); font-size: 11px; }
-.extended-variant-list, .custom-expression-list { list-style: none; margin: 0 0 12px; padding: 0; }
-.extended-variant-list { display: grid; gap: 5px; color: var(--muted); font-size: 11px; }
-.extended-variant-list code, .custom-expression-name code, .custom-sprite-status code { overflow-wrap: anywhere; }
-.custom-expressions { border-block: 1px solid var(--line); margin: 12px 0; padding: 12px 0; }
-.custom-expressions h3 { font-size: 12px; margin: 0 0 10px; }
+.custom-expression-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.custom-expression-name code, .custom-sprite-status code { overflow-wrap: anywhere; }
+.advanced-help { color: var(--muted); font-size: 11px; line-height: 1.6; margin: 0 0 10px; }
+.sprite-status[data-ready="true"] { color: #1f7a45; }
+.custom-expressions { margin: 10px 0 0; }
 .custom-expression-list { display: grid; gap: 8px; }
 .custom-expression-list li { border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
 .custom-expression-name, .custom-sprite-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .custom-expression-name strong { overflow-wrap: anywhere; }
 .custom-expression-name code, .custom-sprite-status { color: var(--muted); font-size: 11px; }
-.custom-sprite-status { margin-top: 4px; }
+.custom-sprite-status { margin-top: 4px; column-gap: 14px; }
 .custom-expression-list button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .custom-expression-form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .custom-expression-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }

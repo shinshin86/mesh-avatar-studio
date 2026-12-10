@@ -210,8 +210,7 @@ export function exportExpressions(options: RenderOptions, signal: AbortSignal, p
       avatar.advance(1);
       composite();
       const png = await pngBlob(output);
-      const number = String(entries.length + 1).padStart(2, '0');
-      entries.push({ name: `${number}-${id}.png`, bytes: new Uint8Array(await png.arrayBuffer()) });
+      entries.push({ name: `${id}.png`, bytes: new Uint8Array(await png.arrayBuffer()) });
       signal.throwIfAborted();
       progress(entries.length, avatar.expressions.length);
     }

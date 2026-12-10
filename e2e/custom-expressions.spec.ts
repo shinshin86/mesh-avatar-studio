@@ -43,8 +43,16 @@ test('Studio manages custom expressions, builds their drawings and exports them 
     await expect(advanced.getByRole('button', { name: '+ Add custom expression' })).toBeHidden();
     await mkdir(evidence, { recursive: true });
     await page.getByTestId('variants-panel').screenshot({ path: `${evidence}/studio-collapsed.png` });
+    const panel = page.getByTestId('variants-panel');
+    await expect(panel.getByRole('checkbox', { name: 'Custom expression drawings' })).toHaveCount(0);
+    const extendedDrawings = panel.getByRole('checkbox', { name: 'More expression drawings' });
+    const extendedCount = extendedDrawings.locator('..').locator('.variant-count');
+    await expect(extendedCount).toHaveText('Missing');
+    await extendedDrawings.check();
+    const agentRequest = panel.getByTestId('ask-agent-variants').getByRole('textbox');
+    await expect(agentRequest).toContainText('Create the eight additional expression drawings');
+    await expect(agentRequest).toContainText('Run variant-requests with --extended');
     await advanced.locator(':scope > summary').click();
-    await advanced.getByRole('checkbox', { name: 'Extended variants (optional)' }).check();
     await advanced.getByRole('button', { name: '+ Add custom expression' }).click();
     const id = advanced.getByRole('textbox', { name: 'Expression ID' });
     await id.fill('neutral');
@@ -63,7 +71,13 @@ test('Studio manages custom expressions, builds their drawings and exports them 
     expect((await metadata()).customExpressions).toEqual([{ name: 'sparkle', label: 'Starry eyes', eyes: 'eyes_sparkle', mouth: 'mouth_sparkle' }]);
 
     const requests = page.waitForResponse(response => response.url().endsWith(`${url}/variant-requests`) && response.request().method() === 'POST');
-    await advanced.getByRole('button', { name: 'Prepare masks & prompts' }).click();
+    const customDrawings = panel.getByRole('checkbox', { name: 'Custom expression drawings' });
+    const customCount = customDrawings.locator('..').locator('.variant-count');
+    await expect(customCount).toHaveText('Missing');
+    await customDrawings.check();
+    await expect(agentRequest).toContainText('eyes_sparkle, mouth_sparkle');
+    await panel.locator('.manual-variants > summary').click();
+    await panel.getByRole('button', { name: 'Export masks and prompts', exact: true }).click();
     const generated = await requests;
     expect(generated.ok(), await generated.text()).toBe(true);
     const result = await generated.json();
@@ -81,14 +95,17 @@ test('Studio manages custom expressions, builds their drawings and exports them 
     await page.getByLabel('Returned variant images').setInputFiles(variants);
     const resultImport = await imported;
     expect(resultImport.ok(), await resultImport.text()).toBe(true);
-    await expect(advanced.getByText('eyes_sparkle', { exact: true }).locator('..')).toHaveText('eyes_sparkle ✓');
-    await expect(advanced.getByText('mouth_sparkle', { exact: true }).locator('..')).toHaveText('mouth_sparkle ✓');
+    await expect(extendedCount).toHaveText('1 of 8 images');
+    await expect(customCount).toHaveText('2 of 2 images');
+    const custom = advanced.getByRole('region', { name: 'Custom expressions' });
+    await expect(custom.getByText('eyes_sparkle.png', { exact: true }).locator('..')).toHaveText('eyes_sparkle.png ✓ Ready');
+    await expect(custom.getByText('mouth_sparkle.png', { exact: true }).locator('..')).toHaveText('mouth_sparkle.png ✓ Ready');
     await expect(status).toHaveAttribute('data-state', 'ready');
     await advanced.locator(':scope > summary').evaluate(summary => summary.scrollIntoView({ block: 'start' }));
-    const panel = (await advanced.boundingBox())!;
+    const box = (await advanced.boundingBox())!;
     const manager = (await advanced.getByRole('region', { name: 'Custom expressions' }).boundingBox())!;
     await page.screenshot({ path: `${evidence}/studio-expanded.png`,
-      clip: { x: panel.x, y: panel.y, width: panel.width, height: manager.y + manager.height - panel.y } });
+      clip: { x: box.x, y: box.y, width: box.width, height: manager.y + manager.height - box.y } });
     const open = await preview.screenshot({ path: `${evidence}/drawn-open.png` });
 
     const eyes = page.locator('.preview-panel').getByRole('slider', { name: 'Eyes open', exact: false });
@@ -109,11 +126,8 @@ test('Studio manages custom expressions, builds their drawings and exports them 
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export all 9 expressions (ZIP)' }).click();
     const zip = unzipSync(await readFile((await (await download).path())!));
-    expect(Object.keys(zip)).toHaveLength(9);
-    expect(zip['01-neutral.png']).toBeDefined();
-    expect(zip['08-wink.png']).toBeDefined();
-    expect(zip['09-sparkle.png']).toBeDefined();
-    expect(Buffer.from(zip['09-sparkle.png']).equals(Buffer.from(zip['01-neutral.png']))).toBe(false);
+    expect(Object.keys(zip)).toEqual(['neutral.png', 'smile.png', 'shy.png', 'surprise.png', 'halfLidded.png', 'angry.png', 'sad.png', 'wink.png', 'sparkle.png']);
+    expect(Buffer.from(zip['sparkle.png']).equals(Buffer.from(zip['neutral.png']))).toBe(false);
     await page.keyboard.press('Escape');
     await advanced.getByRole('button', { name: 'Stop preview' }).click();
     await expect(preview).toHaveAttribute('data-expression', 'neutral');

@@ -160,7 +160,7 @@ uv run tools/build-sprites.py projects/<name>
 
 如需额外的眼睛、闭嘴差分或 E、U 元音嘴型，请运行
 `uv run tools/variant-requests.py projects/<name> --extended`。
-可在 Studio 的「扩展差分与自定义表情（可选）」中或 `avatar.json.customExpressions` 里定义表情。
+可在 Studio 的「自定义表情（可选）」中或 `avatar.json.customExpressions` 里定义表情。
 请求工具会为每个自定义眼睛和嘴型生成蒙版，提示词会包含表情名称和眨眼设置。
 例如，把 `sparkle` 表情的图片以 `eyes_sparkle.png` 和 `mouth_sparkle.png` 保存到 `variants/`。
 放入与原图同尺寸的 PNG 后运行 `build-sprites.py`，再到 Studio 检查表情、眨眼和元音嘴型的切换。

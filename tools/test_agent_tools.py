@@ -205,6 +205,26 @@ class AgentToolsTest(unittest.TestCase):
         sheet = json.loads((self.project / "built/sprites/sprites.json").read_text())
         self.assertEqual(set(sheet["layers"]), {"eyes_sparkle_0", "eyes_sparkle_1", "mouth_smug", "mouth_e"})
 
+    def test_sprite_build_uses_declared_names_and_ignores_stray_pngs(self):
+        (self.project / "avatar.json").write_text(json.dumps({"customExpressions": [
+            {"name": "sparkle", "eyes": "eyes_sparkle"},
+        ]}))
+        variants = self.project / "variants"
+        variants.mkdir()
+        with Image.open(self.project / "source.png") as source:
+            drawing = source.copy()
+        drawing.putpixel((20, 30), (120, 20, 50, 255))
+        drawing.save(variants / "eyes_sparkle.png")
+        (variants / "eyes_closed_backup.png").write_bytes(b"not a PNG")
+
+        result = self.cli("build-sprites", self.project)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sprites = self.project / "built/sprites"
+        sheet = json.loads((sprites / "sprites.json").read_text())
+        self.assertEqual(set(sheet["layers"]), {"eyes_sparkle_0", "eyes_sparkle_1"})
+        self.assertTrue((sprites / "eyes_sparkle_0.png").is_file())
+        self.assertFalse((sprites / "eyes_closed_backup_0.png").exists())
+
     def test_size_and_outside_changes_reject_without_replacing_outputs(self):
         variants = self.project / "variants"
         variants.mkdir()

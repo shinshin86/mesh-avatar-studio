@@ -4,8 +4,8 @@ import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, r
 import { join, resolve, relative, dirname } from 'node:path';
 
 import { parseCustomExpressions } from '../../packages/runtime/src/engine/custom-expressions';
-import { EXTENDED_VARIANTS, isAllowedVariantName, MAX_VARIANT_FILES, variantNamesInSheet } from '../variant-names';
-export { EXTENDED_VARIANTS, isAllowedVariantName };
+import { EXTENDED_VARIANTS, MAX_VARIANT_FILES, variantNamesInSheet } from '../variant-names';
+export { EXTENDED_VARIANTS };
 
 export const VARIANTS = ['eyes_closed', 'eyes_half', 'eyes_smile', 'eyes_sad', 'eyes_surprise', 'mouth_a', 'mouth_a_half', 'mouth_i', 'mouth_o', 'mouth_angry', 'mouth_sad'] as const;
 export type Tool = 'build-layers' | 'variant-requests' | 'build-sprites';
@@ -118,12 +118,12 @@ export async function publish(project: string, stage: string, names: string[]) {
   }
 }
 export interface VariantInput { name: string; data: string }
-export function decodeVariants(value: unknown): { name: string; bytes: Buffer }[] {
+export function decodeVariants(value: unknown, allowedNames: ReadonlySet<string>): { name: string; bytes: Buffer }[] {
   const files = (value as { files?: VariantInput[] })?.files;
   if (!Array.isArray(files) || !files.length || files.length > MAX_VARIANT_FILES) throw new Error(`Choose one to ${MAX_VARIANT_FILES} named PNG files.`);
   const names = new Set<string>();
   return files.map(file => {
-    if (!file || typeof file.name !== 'string' || !file.name.endsWith('.png') || !isAllowedVariantName(file.name.slice(0, -4)) || names.has(file.name) || typeof file.data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(file.data)) throw new Error('Use the variant filenames and PNG images.');
+    if (!file || typeof file.name !== 'string' || !file.name.endsWith('.png') || !allowedNames.has(file.name.slice(0, -4)) || names.has(file.name) || typeof file.data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(file.data)) throw new Error('Use the variant filenames and PNG images.');
     names.add(file.name);
     const bytes = Buffer.from(file.data, 'base64');
     if (bytes.length > 24 * 1024 * 1024 || !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw new Error('Use PNG images smaller than 24 MB each.');

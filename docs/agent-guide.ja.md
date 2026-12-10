@@ -160,7 +160,7 @@ uv run tools/build-sprites.py projects/<name>
 
 目や閉じた口の追加差分、母音「え」「う」が必要な場合は、
 `uv run tools/variant-requests.py projects/<name> --extended` を実行します。
-カスタム表情は Studio の「追加差分とカスタム表情（任意）」か `avatar.json.customExpressions` で定義できます。
+カスタム表情は Studio の「カスタム表情（任意）」か `avatar.json.customExpressions` で定義できます。
 差分リクエストには、カスタムの目・口のマスクと、表示名や瞬きの設定を反映したプロンプトが含まれます。
 たとえば `sparkle` の差分は `variants/` に `eyes_sparkle.png` と `mouth_sparkle.png` として保存します。
 元画像と同じサイズの PNG を置いて `build-sprites.py` を実行し、Studio で表情・瞬き・母音への切り替えを確認します。

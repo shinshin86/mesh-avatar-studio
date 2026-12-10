@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, rm, unlink, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { samplePresent, sampleSkipReason } from './sample';
 
@@ -95,7 +95,7 @@ test('a second Live tab for the same project shows a warning on both, and closin
   await expect(page.getByTestId('duplicate-live-page')).toHaveCount(0, { timeout: 8000 });
 });
 
-test('Live controls select a custom expression and relay it to the stream, including HTTP switches', async ({ context, page, request }) => {
+test('Live controls relay an archive custom expression and reject an untargeted HTTP switch', async ({ context, page, request }) => {
   const { archiveWithSparkle } = await import('./custom-expression-fixture');
   const sitePort = process.env.PLAYWRIGHT_SITE_PORT ?? 5174;
   const sample = await request.get(`http://127.0.0.1:${sitePort}/mesh-avatar-studio/miko.mavatar`);
@@ -119,8 +119,41 @@ test('Live controls select a custom expression and relay it to the stream, inclu
     await expect(canvas).toHaveAttribute('data-expression', 'neutral');
     const token = await section.getByRole('textbox', { name: /Token/ }).inputValue();
     const response = await request.post('/__live/expression', { headers: { 'X-Studio-Token': token }, data: { expression: 'sparkle' } });
-    expect(response.ok()).toBe(true);
+    expect(response.status()).toBe(400);
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect(canvas).toHaveAttribute('data-expression', 'neutral');
+  } finally { await unlink(file); }
+});
+
+test('HTTP switches select only a custom expression declared by the named project', async ({ context, page, request }) => {
+  const { archiveWithSparkle } = await import('./custom-expression-fixture');
+  const sitePort = process.env.PLAYWRIGHT_SITE_PORT ?? 5174;
+  const sample = await request.get(`http://127.0.0.1:${sitePort}/mesh-avatar-studio/miko.mavatar`);
+  const imported = await request.post('/__studio/import', {
+    headers: { 'Content-Type': 'application/octet-stream' },
+    data: archiveWithSparkle(await sample.body()),
+  });
+  expect(imported.ok(), await imported.text()).toBe(true);
+  const { name } = await imported.json() as { name: string };
+  try {
+    const query = `project=${encodeURIComponent(name)}`;
+    await page.goto(`/live.html?${query}`);
+    await expect(page.locator('canvas')).toHaveAttribute('data-state', 'ready');
+    const stream = await context.newPage();
+    await stream.goto(`/stream.html?${query}`);
+    const canvas = stream.locator('canvas');
+    await expect(canvas).toHaveAttribute('data-state', 'ready');
+    const section = page.getByTestId('expression-section');
+    await section.locator('summary').click();
+    const button = section.getByRole('button', { name: 'Starry eyes' });
+    const token = await section.getByRole('textbox', { name: /Token/ }).inputValue();
+    const send = (expression: string, project: string) => request.post('/__live/expression', {
+      headers: { 'X-Studio-Token': token }, data: { expression, project },
+    });
+    expect((await send('unknown', name)).status()).toBe(400);
+    expect((await send('sparkle', 'sample-miko-qipao')).status()).toBe(400);
+    expect((await send('sparkle', name)).status()).toBe(200);
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     await expect(canvas).toHaveAttribute('data-expression', 'sparkle');
-  } finally { await unlink(file); }
+  } finally { await rm(`projects/${name}`, { recursive: true, force: true }); }
 });

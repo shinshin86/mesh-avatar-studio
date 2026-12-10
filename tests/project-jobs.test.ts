@@ -66,10 +66,11 @@ test('only one job or save runs per project and redirected paths cannot reach th
 });
 test('variant import rejects filenames and failed validation preserves previous variants and sprites', async () => {
   const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]);
-  for (const name of ['../mouth_a.png', '/mouth_a.png', 'mouth_a.jpg', 'other.png']) expect(() => decodeVariants({ files: [{ name, data: png.toString('base64') }] })).toThrow();
-  expect(() => decodeVariants({ files: [{ name: 'mouth_a.png', data: 'invalid' }] })).toThrow();
+  const allowedNames = new Set(['mouth_a']);
+  for (const name of ['../mouth_a.png', '/mouth_a.png', 'mouth_a.jpg', 'other.png']) expect(() => decodeVariants({ files: [{ name, data: png.toString('base64') }] }, allowedNames)).toThrow();
+  expect(() => decodeVariants({ files: [{ name: 'mouth_a.png', data: 'invalid' }] }, allowedNames)).toThrow();
   await mkdir(join(project, 'variants')); await writeFile(join(project, 'variants/mouth_a.png'), 'old variant');
-  const files = decodeVariants({ files: [{ name: 'mouth_a.png', data: png.toString('base64') }] });
+  const files = decodeVariants({ files: [{ name: 'mouth_a.png', data: png.toString('base64') }] }, allowedNames);
   await expect(projectJob(root, project, 'build-sprites', files, async (_root, stage) => {
     expect(await readFile(join(stage, 'variants/mouth_a.png'))).toEqual(png);
     throw new JobError('toolFailed', 'mouth_a: outside-mask max 255.000/255, mean 1.000000/255, 25 pixels over tolerance 8');
@@ -125,7 +126,7 @@ test('custom expression saves preserve metadata and remove only the empty option
   expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(manifest);
 });
 
-test('optional variant import and request state include drawn and declared sprite names', async () => {
+test('variant uploads and requests accept built-in and declared names only', async () => {
   const manifest = { format: 'mesh-avatar', version: 1, name: 'Nova',
     customExpressions: [{ name: 'sparkle', eyes: 'eyes_sparkle', mouth: 'mouth_missing' }] };
   await writeFile(join(project, 'avatar.json'), JSON.stringify(manifest));
@@ -134,10 +135,14 @@ test('optional variant import and request state include drawn and declared sprit
     eyes_sparkle_0: [], eyes_sparkle_1: [], eyes_incomplete_0: [], mouth_e: [], mouth_smug: [],
   } }));
   const runner: Runner = vi.fn(async (_root, stage, tool, args) => {
+    if (tool === 'build-sprites') {
+      expect((await readdir(join(stage, 'variants'))).sort()).toEqual(['eyes_sparkle.png', 'mouth_a.png', 'mouth_e.png']);
+      return 'built';
+    }
     expect(tool).toBe('variant-requests');
     expect(args).toEqual(['--extended']);
     expect(JSON.parse(await readFile(join(stage, 'avatar.json'), 'utf8'))).toEqual(manifest);
-    for (const name of ['eyes_shy', 'eyes_sparkle']) {
+    for (const name of ['eyes_shy', 'eyes_sparkle', 'eyes_closed_backup']) {
       const target = join(stage, 'variant-requests', name);
       await mkdir(target, { recursive: true });
       await writeFile(join(target, 'prompt.md'), name);
@@ -155,8 +160,11 @@ test('optional variant import and request state include drawn and declared sprit
   ]));
   expect(state.variants).not.toContainEqual({ name: 'eyes_incomplete', present: true });
   expect((await call(`${base}/variant-requests/eyes_sparkle/mask.png`, {}, 'GET')).body).toBe('mask');
+  expect((await call(`${base}/variant-requests/eyes_closed_backup/mask.png`, {}, 'GET')).status).toBe(404);
   expect((await call(`${base}/variant-requests/eyes_%2fpath/mask.png`, {}, 'GET')).status).toBe(400);
   const data = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).toString('base64');
-  expect(decodeVariants({ files: ['mouth_e.png', 'eyes_sparkle.png'].map(name => ({ name, data })) })).toHaveLength(2);
-  expect(() => decodeVariants({ files: [{ name: 'eyes_../local.png', data }] })).toThrow();
+  const files = ['mouth_a.png', 'mouth_e.png', 'eyes_sparkle.png'].map(name => ({ name, data }));
+  expect((await call(`${base}/import-variants`, { files: [...files, { name: 'eyes_closed_backup.png', data }] })).status).toBe(400);
+  expect(runner).toHaveBeenCalledOnce();
+  expect((await call(`${base}/import-variants`, { files })).status).toBe(200);
 });

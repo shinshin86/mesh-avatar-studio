@@ -33,11 +33,11 @@ export function CustomExpressions({ expressions, active, present, overlayNames, 
     catch { setError(true); }
   };
   return <section className="custom-expressions" aria-label={t.customExpressions}>
-    <h3>{t.customExpressions}</h3>
+    <p className="advanced-help">{t.customExpressionsHelp}</p>
     {expressions.length > 0 && <ul className="custom-expression-list">{expressions.map(item => <li key={item.name}>
       <div className="custom-expression-name"><strong>{item.label ?? item.name}</strong>{item.label && <code>{item.name}</code>}</div>
       {(item.eyes || item.mouth) && <div className="custom-sprite-status">{[item.eyes, item.mouth].map(sprite => sprite &&
-        <span title={present.has(sprite) ? t.spriteReady : t.spriteMissing} key={sprite}><code>{sprite}</code> {present.has(sprite) ? '✓' : '—'}</span>)}</div>}
+        <span key={sprite}><code>{sprite}.png</code> <span className="sprite-status" data-ready={present.has(sprite)}>{present.has(sprite) ? `✓ ${t.spriteReady}` : t.spriteMissing}</span></span>)}</div>}
       <div className="workflow-buttons">
         <button type="button" aria-pressed={active === item.name} onClick={() => onPreview(active === item.name ? 'neutral' : item.name)}>
           {active === item.name ? t.stopCustomPreview : t.previewExpression}
@@ -46,6 +46,8 @@ export function CustomExpressions({ expressions, active, present, overlayNames, 
           <button type="button" disabled={busy} onClick={() => { void save(expressions.filter(entry => entry.name !== item.name), active === item.name ? 'neutral' : active); }}>{t.deleteExpression}</button></>}
       </div>
     </li>)}</ul>}
+    {writable && expressions.some(item => [item.eyes, item.mouth].some(sprite => sprite && !present.has(sprite)))
+      && <p className="advanced-help">{t.customSpritesMissing}</p>}
     {writable ? editing === null ? <button type="button" disabled={busy || expressions.length >= MAX_CUSTOM_EXPRESSIONS}
       onClick={() => { setEditing(''); setError(false); }}>{t.addExpression}</button>
       : <CustomExpressionForm key={editing} initial={expressions.find(item => item.name === editing)}

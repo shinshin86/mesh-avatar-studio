@@ -16,10 +16,12 @@ import numpy as np
 from agent_common import (
     ALL_EYE_VARIANTS,
     ALL_MOUTH_VARIANTS,
+    EXTENDED_EYE_VARIANTS,
+    EXTENDED_MOUTH_VARIANTS,
+    custom_variants_from_manifest,
     edit_masks,
     inside_repo,
     is_eye_variant,
-    is_mouth_variant,
     project_image,
     read_rig,
 )
@@ -197,9 +199,8 @@ def build(project, output=None, tolerance=8):
     images, meta = {}, {}
     standard = (*ALL_EYE_VARIANTS, *ALL_MOUTH_VARIANTS)
     variants = project / "variants"
-    extra = sorted(path.stem for path in variants.glob("*.png")
-                   if path.is_file() and path.stem not in standard
-                   and (is_eye_variant(path.stem) or is_mouth_variant(path.stem)))
+    optional = {*EXTENDED_EYE_VARIANTS, *EXTENDED_MOUTH_VARIANTS, *custom_variants_from_manifest(project)}
+    extra = sorted(name for name in optional.difference(standard) if (variants / f"{name}.png").is_file())
     for name in (*standard, *extra):
         path = variants / f"{name}.png"
         if not path.exists():

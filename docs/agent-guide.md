@@ -206,8 +206,8 @@ It cuts accepted variants into `built/sprites/`. Render the poses again (Step 5)
 
 Use `uv run tools/variant-requests.py projects/<name> --extended` when the person wants the
 additional built-in eye and mouth drawings or the E and U vowels. Define named expressions in
-`avatar.json.customExpressions` or in Studio's **Extended & custom expressions (optional)**
-panel. The request tool includes every declared custom eye or mouth, with the expression's
+`avatar.json.customExpressions` or in Studio's **Custom expressions (optional)**
+section. The request tool includes every declared custom eye or mouth, with the expression's
 label and blink setting in the prompt. For example, use `eyes_sparkle.png` and
 `mouth_sparkle.png` in `variants/` for an expression named `sparkle`. Run
 `build-sprites.py` after placing the full-size PNGs. Check each custom expression in Studio,

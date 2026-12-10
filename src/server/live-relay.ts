@@ -1,7 +1,6 @@
 import { LIGHTING_EVENT, lightingMessage } from '../lighting/protocol';
 import type { Plugin, WebSocketClient } from 'vite';
 import { LIVE_EVENT, liveMessage, LIVE_EXPRESSION_EVENT, liveExpressionMessage } from '../live/protocol';
-import { resolve } from 'node:path';
 import { EXPRESSION_EVENT, LIGHTING_PRESET_EVENT } from '../live/expression-protocol';
 import { expressionRemote } from './expression-remote';
 import { OVERLAYS_EVENT, overlaysMessage } from '../live/overlay-protocol';
@@ -10,7 +9,7 @@ export function liveRelay(root: string): Plugin {
   return {
     name: 'local-live-relay',
     configureServer(server) {
-      server.middlewares.use(expressionRemote(resolve(root, 'projects', '.expression-token'),
+      server.middlewares.use(expressionRemote(root,
         message => server.ws.send(EXPRESSION_EVENT, message), message => server.ws.send(LIGHTING_PRESET_EVENT, message)));
       const lastLighting = new WeakMap<WebSocketClient['socket'], number>();
       server.ws.on(LIGHTING_EVENT, (data, client) => {

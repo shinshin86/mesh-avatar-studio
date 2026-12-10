@@ -167,7 +167,7 @@ Open **Export** in the Studio header and choose **Images & video**. Select an ou
 height, background, and expression. The export uses the current pose sliders, overlays,
 lighting, and mouth movement settings.
 
-- **PNG** downloads one image. **Export all expressions (ZIP)** downloads one PNG per built-in and custom expression, ordered from `01-neutral.png` through the last expression.
+- **PNG** downloads one image. **Export all expressions (ZIP)** starts with the eight built-in PNGs in shortcut order, from `neutral.png` through `wink.png`, then adds custom expressions as `<id>.png` in declaration order.
   Both support transparent, green, white, and custom backgrounds.
 - **WebM** records at 30 or 60 fps. Choose idle animation, a built-in motion, kana lip sync,
   or a local audio file up to 60 seconds. Audio export includes the audio track. Use **Cancel**
@@ -254,15 +254,15 @@ under bangs show less difference between Half-lidded, Angry and Sad.
 
 ### Extended variants and custom expressions
 
-Open **Variants → Extended & custom expressions (optional)** in Studio. Select **Extended
-variants (optional)** to include the eight extra drawings in mask and prompt generation.
-The optional drawings cover angry, half-lidded and shy eyes, smile, shy and half-lidded closed
-mouths, and the “e” and “u” vowels.
+In Studio's **Drawn variants** panel, check **More expression drawings** to add the eight
+extra drawings to the agent request and to mask and prompt generation. They cover angry,
+half-lidded and shy eyes, smile, shy and half-lidded closed mouths, and the “e” and “u” vowels.
 
-In a writable local project, add a custom expression by ID and optionally set a display label,
-eye and mouth drawings, face parameters and linked overlays. **Keep blinking** controls whether
-the custom eye drawing switches to a standard blink. After saving, use **Prepare masks & prompts**
-and import the resulting full-size PNG files. Preview a saved expression using its **Preview**
+In a writable local project, open **Custom expressions (optional)** and add a custom expression
+by ID. Optionally set a display label, eye and mouth drawings, face parameters and linked
+overlays. **Keep blinking** controls whether the custom eye drawing switches to a standard
+blink. After saving, check **Custom expression drawings** to request its drawings the same way
+as the other variants. Preview a saved expression using its **Preview**
 button. The same expressions appear in Studio media exports, Live and its OBS stream view,
 the Browser Player, and embeds. Keys **1–8** still select the built-ins in Live and Player.
 
@@ -283,8 +283,11 @@ token. Each request is:
 - `POST` to the request URL, for example `http://127.0.0.1:5173/__live/expression`
 - the header `X-Studio-Token: <token>` (or `Authorization: Bearer <token>`)
 - a JSON body such as `{"expression": "smile"}`. Names: `neutral`, `smile`, `shy`, `surprise`,
-  `halfLidded`, `angry`, `sad`, `wink`, and any custom ID defined by the avatar. Add `"project": "<name>"` to reach only the Live page
-  for that project.
+  `halfLidded`, `angry`, `sad`, and `wink`. Add `"project": "<name>"` to address only that
+  project, or omit it to send a built-in expression to all Live pages. For a custom ID,
+  include the project folder name and define the ID in that project's `avatar.json`.
+  Import a standalone `.mavatar` into Studio to use its custom IDs here. Unknown IDs
+  return `400` with an `error` message.
 
 Sending the expression already shown keeps it; send `neutral` to return to the normal face.
 

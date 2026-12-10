@@ -1,9 +1,10 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { dirname } from 'node:path';
-import { EXPRESSION_PATH, EXPRESSION_TOKEN_PATH, LIGHTING_PRESET_PATH, TOKEN_HEADER, expressionMessage, lightingPresetMessage,
+import { dirname, resolve } from 'node:path';
+import { EXPRESSION_PATH, EXPRESSION_TOKEN_PATH, LIGHTING_PRESET_PATH, REMOTE_EXPRESSIONS, TOKEN_HEADER, expressionMessage, lightingPresetMessage,
   type ExpressionMessage, type LightingPresetMessage } from '../live/expression-protocol';
+import { readProjectManifest } from './local-projects';
 
 const MAX_BODY = 1024, MIN_INTERVAL_MS = 50;
 const newToken = () => randomBytes(24).toString('base64url');
@@ -13,17 +14,28 @@ const newToken = () => randomBytes(24).toString('base64url');
  * and lighting preset. Requests need the token shown on the Live page. No CORS headers are sent,
  * so other websites can neither read the token nor send the custom token header.
  */
-export function expressionRemote(tokenFile: string, broadcast: (message: ExpressionMessage) => void,
+export function expressionRemote(root: string, broadcast: (message: ExpressionMessage) => void,
   broadcastPreset: (message: LightingPresetMessage) => void) {
+  const tokenFile = resolve(root, 'projects', '.expression-token');
   let token: string | null = null;
+  async function knownExpression(data: unknown) {
+    const message = expressionMessage(data);
+    if (!message || REMOTE_EXPRESSIONS.some(id => id === message.expression)) return message;
+    // Without a project, the message is broadcast to every Live page.
+    if (!message.project) return null;
+    try {
+      const manifest = await readProjectManifest(root, message.project);
+      return manifest.customExpressions?.some(({ name }) => name === message.expression) ? message : null;
+    } catch { return null; }
+  }
   // Each route validates a body and returns what to broadcast and reply, or null. Routes keep
   // separate rate limits so one shortcut can switch an expression and a preset together.
-  const route = <T,>(parse: (data: unknown) => T | null, send: (message: T) => void, reply: (message: T) => object, invalid: string) => ({
+  const route = <T,>(parse: (data: unknown) => T | null | Promise<T | null>, send: (message: T) => void, reply: (message: T) => object, invalid: string) => ({
     last: -Infinity, invalid,
-    accept: (data: unknown) => { const message = parse(data); return message && { send: () => send(message), reply: reply(message) }; },
+    accept: async (data: unknown) => { const message = await parse(data); return message && { send: () => send(message), reply: reply(message) }; },
   });
   const routes: Record<string, ReturnType<typeof route>> = {
-    [EXPRESSION_PATH]: route(expressionMessage, broadcast, m => ({ expression: m.expression }), 'Send {"expression": "smile"} with a known expression.'),
+    [EXPRESSION_PATH]: route(knownExpression, broadcast, m => ({ expression: m.expression }), 'Send {"expression": "smile"} with a known expression.'),
     [LIGHTING_PRESET_PATH]: route(lightingPresetMessage, broadcastPreset, m => ({ preset: m.preset }), 'Send {"preset": 1} with a preset number from 1 to 8.'),
   };
   const load = async () => {
@@ -70,7 +82,7 @@ export function expressionRemote(tokenFile: string, broadcast: (message: Express
       const body = await readBody(req);
       if (body === null) { json(res, 413, { error: 'Request too large.' }); return; }
       let data: unknown; try { data = JSON.parse(body); } catch { data = null; }
-      const accepted = target!.accept(data);
+      const accepted = await target!.accept(data);
       if (!accepted) { json(res, 400, { error: target!.invalid }); return; }
       const now = performance.now();
       if (now - target!.last < MIN_INTERVAL_MS) { json(res, 429, { error: 'Too many requests.' }); return; }
