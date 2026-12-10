@@ -1,6 +1,8 @@
 import { parseLipSyncSettings, type LipSyncSettings } from '../engine/lip-sync.ts';
 import { parseExpressionSettings, type ExpressionSettings } from '../engine/expression-settings.ts';
 
+import { parseCustomExpressions, type CustomExpression } from '../engine/custom-expressions.ts';
+
 export interface AvatarManifest {
   format: 'mesh-avatar';
   version: 1;
@@ -12,6 +14,7 @@ export interface AvatarManifest {
   studio?: { version: string };
   lipSync?: LipSyncSettings;
   expressions?: ExpressionSettings;
+  customExpressions?: CustomExpression[];
 }
 
 export function parseManifest(input: unknown): AvatarManifest {
@@ -44,6 +47,11 @@ export function parseManifest(input: unknown): AvatarManifest {
     try {
       manifest.expressions = parseExpressionSettings(value.expressions);
     } catch (error) { errors.push(`avatar.json.expressions: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+  if (value.customExpressions !== undefined) {
+    try {
+      manifest.customExpressions = parseCustomExpressions(value.customExpressions);
+    } catch (error) { errors.push(`avatar.json.customExpressions: ${error instanceof Error ? error.message : String(error)}`); }
   }
   if (errors.length) throw new Error(errors.join('\n'));
   return manifest;

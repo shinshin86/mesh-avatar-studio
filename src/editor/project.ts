@@ -1,4 +1,5 @@
-import { openAvatar, parseRig, type Rig, type AvatarPackage, parseManifest, type LipSyncSettings, type ExpressionSettings } from 'mesh-avatar';
+import { isAllowedVariantName, MAX_VARIANT_FILES } from '../variant-names';
+import { openAvatar, parseRig, type Rig, type AvatarPackage, parseManifest, type LipSyncSettings, type ExpressionSettings, type CustomExpression } from 'mesh-avatar';
 import type { LocalProject, LocalProjectEntry } from '../project-types';
 import { FolderOpenError } from './folder-errors';
 import { packProjectAvatar } from '../../packages/runtime/src/format/project-archive';
@@ -18,6 +19,7 @@ export interface ProjectAssets {
   urls: string[];
   lipSync?: LipSyncSettings;
   expressions?: ExpressionSettings;
+  customExpressions?: CustomExpression[];
 }
 export async function openProjectFolder(files: File[]): Promise<ProjectAssets> {
   const entries = files.map(file => ({ file, path: file.webkitRelativePath.replace(/^[^/]+\//, '') || file.name }));
@@ -56,7 +58,7 @@ export async function openProjectFolder(files: File[]): Promise<ProjectAssets> {
     urls.push(url);
     return [entry.path.slice(prefix.length), url];
   }));
-  return { sourceUrl, assets, rig, urls, lipSync, expressions };
+  return { sourceUrl, assets, rig, urls, lipSync, expressions, customExpressions: manifest?.customExpressions };
 }
 
 export async function localProjects(): Promise<LocalProjectEntry[] | null> {
@@ -114,16 +116,16 @@ export const variantGroups = {
 export type VariantGroup = keyof typeof variantGroups;
 export const variantNames = [...variantGroups.eyes, ...variantGroups.expression, ...variantGroups.mouth] as const;
 export type VariantName = typeof variantNames[number];
-export interface VariantRequest { name: VariantName; prompt: string; maskUrl: string }
+export interface VariantRequest { name: string; prompt: string; maskUrl: string }
 export interface JobResult { path: string; log: string; requests?: VariantRequest[] }
 export type ProjectJob = 'rebuild' | 'variant-requests' | 'import-variants';
 export class ProjectJobError extends Error {
   constructor(public code: string, public log = '') { super(code); }
 }
-export async function runProjectJob(project: LocalProject, action: ProjectJob, rig: Rig, files: File[] = []): Promise<JobResult> {
-  let body: object = { rig };
+export async function runProjectJob(project: LocalProject, action: ProjectJob, rig: Rig, files: File[] = [], extended = false): Promise<JobResult> {
+  let body: object = action === 'variant-requests' && extended ? { rig, extended } : { rig };
   if (action === 'import-variants') {
-    if (!files.length || files.length > variantNames.length || new Set(files.map(file => file.name)).size !== files.length || files.some(file => !variantNames.some(name => file.name === `${name}.png`) || file.size > 24 * 1024 * 1024) || files.reduce((sum, file) => sum + file.size, 0) > 26 * 1024 * 1024) throw new ProjectJobError('invalidImages');
+    if (!files.length || files.length > MAX_VARIANT_FILES || new Set(files.map(file => file.name)).size !== files.length || files.some(file => (!file.name.endsWith('.png') || !isAllowedVariantName(file.name.slice(0, -4))) || file.size > 24 * 1024 * 1024) || files.reduce((sum, file) => sum + file.size, 0) > 26 * 1024 * 1024) throw new ProjectJobError('invalidImages');
     body = { files: await Promise.all(files.map(file => new Promise<{ name: string; data: string }>((done, reject) => {
       const reader = new FileReader(); reader.onload = () => done({ name: file.name, data: String(reader.result).split(',')[1] }); reader.onerror = () => reject(new ProjectJobError('invalidImages')); reader.readAsDataURL(file);
     }))) };
@@ -150,7 +152,7 @@ export async function openLocalProject(project: LocalProject): Promise<ProjectAs
   await Promise.all(urls.map(url => new Promise<void>((done, reject) => {
     const image = new Image(); image.onload = () => done(); image.onerror = () => reject(new Error('Missing project image.')); image.src = url;
   })));
-  return { sourceUrl, assets, rig, urls: [], lipSync: manifest.lipSync, expressions: manifest.expressions };
+  return { sourceUrl, assets, rig, urls: [], lipSync: manifest.lipSync, expressions: manifest.expressions, customExpressions: manifest.customExpressions };
 }
 export async function projectAction(project: LocalProject, action: 'rig' | 'reveal', rig?: Rig): Promise<{ path: string }> {
   const response = await fetch(`${baseUrl(project)}${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: rig ? JSON.stringify(rig) : '{}' });
@@ -181,4 +183,12 @@ export function sampleImagesAvailable(): Promise<boolean> {
 export async function saveLipSync(project: LocalProject, lipSync: LipSyncSettings) {
   const response = await fetch(`${baseUrl(project)}lip-sync`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(lipSync) });
   if (!response.ok) throw new Error('Could not save lip sync settings.');
+}
+
+
+export async function saveCustomExpressions(project: LocalProject, customExpressions: CustomExpression[]) {
+  const response = await fetch(`${baseUrl(project)}expressions`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customExpressions }),
+  });
+  if (!response.ok) throw new Error('Could not save custom expressions.');
 }

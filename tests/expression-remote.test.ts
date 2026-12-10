@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -18,15 +18,17 @@ async function call(handler: ReturnType<typeof expressionRemote>, method: string
   return { status, head, passed, json: payload ? JSON.parse(payload) : null };
 }
 
-test('the remote accepts the same expressions as the Live page', () => {
+test('the expression protocol recognizes built-in names and custom ID syntax', () => {
   expect([...REMOTE_EXPRESSIONS]).toEqual(Object.keys(OVERLAY_EXPRESSIONS));
+  expect(expressionMessage({ expression: 'sparkle', project: 'demo' })).toEqual({ expression: 'sparkle', project: 'demo' });
+  expect(expressionMessage(Object.create({ expression: 'sparkle' }))).toBeNull();
   expect(expressionMessage({ expression: 'smile' })).toEqual({ expression: 'smile', project: null });
   for (const bad of [null, [], 'smile', { expression: 'constructor' }, { expression: 'smile', x: 1 }, { expression: 'smile', project: '../a' }, { expression: 'smile', project: 3 }]) expect(expressionMessage(bad)).toBeNull();
 });
 
 test('token is private, persistent and regenerable; requests need it and a valid body', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'expr-')), file = join(dir, 'nested', '.expression-token'), sent: unknown[] = [];
-  const handler = expressionRemote(file, message => sent.push(message), () => undefined);
+  const dir = await mkdtemp(join(tmpdir(), 'expr-')), file = join(dir, 'projects', '.expression-token'), sent: unknown[] = [];
+  const handler = expressionRemote(dir, message => sent.push(message), () => undefined);
   expect((await call(handler, 'GET', '/other')).passed).toBe(true);
   expect((await call(handler, 'GET', '/__live/expression-token')).status).toBe(403);
   const first = await call(handler, 'GET', '/__live/expression-token', { 'x-studio-request': '1' });
@@ -35,7 +37,7 @@ test('token is private, persistent and regenerable; requests need it and a valid
   expect(token).toMatch(/^[A-Za-z0-9_-]{32}$/);
   expect((await readFile(file, 'utf8')).trim()).toBe(token); expect((await stat(file)).mode & 0o777).toBe(process.platform === 'win32' ? 0o666 : 0o600);
   // A fresh server instance reuses the saved token.
-  const again = expressionRemote(file, () => undefined, () => undefined);
+  const again = expressionRemote(dir, () => undefined, () => undefined);
   expect((await call(again, 'GET', '/__live/expression-token', { 'x-studio-request': '1' })).json.token).toBe(token);
 
   const post = (headers: Record<string, string>, body: string) => call(handler, 'POST', '/__live/expression', { 'content-type': 'application/json', ...headers }, body);
@@ -56,8 +58,38 @@ test('token is private, persistent and regenerable; requests need it and a valid
 
   // A corrupted token file is replaced instead of trusted.
   await writeFile(file, 'short\n');
-  const fresh = await call(expressionRemote(file, () => undefined, () => undefined), 'GET', '/__live/expression-token', { 'x-studio-request': '1' });
+  const fresh = await call(expressionRemote(dir, () => undefined, () => undefined), 'GET', '/__live/expression-token', { 'x-studio-request': '1' });
   expect(fresh.json.token).toMatch(/^[A-Za-z0-9_-]{32}$/);
+});
+
+test('custom expression requests require an ID declared by the named project', async () => {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'expr-project-'));
+  try {
+    const project = join(root, 'projects', 'demo');
+    await mkdir(project, { recursive: true });
+    await writeFile(join(project, 'avatar.json'), JSON.stringify({
+      format: 'mesh-avatar', version: 1, name: 'Demo', customExpressions: [{ name: 'sparkle' }],
+    }));
+    const sent: unknown[] = [];
+    const handler = expressionRemote(root, message => sent.push(message), () => undefined);
+    const { json: { token } } = await call(handler, 'GET', '/__live/expression-token', { 'x-studio-request': '1' });
+    const post = (data: unknown) => call(handler, 'POST', '/__live/expression', { 'x-studio-token': token }, JSON.stringify(data));
+    for (const data of [
+      { expression: 'sparkle' },
+      { expression: 'sparkle', project: null },
+      { expression: 'sparkle', project: 'other-project' },
+      { expression: 'unknown', project: 'demo' },
+    ]) {
+      const response = await post(data);
+      expect(response.status).toBe(400);
+      expect(response.json).toEqual({ error: 'Send {"expression": "smile"} with a known expression.' });
+    }
+    expect(sent).toEqual([]);
+    const response = await post({ expression: 'sparkle', project: 'demo' });
+    expect(response.status).toBe(200);
+    expect(response.json).toEqual({ ok: true, expression: 'sparkle' });
+    expect(sent).toEqual([{ expression: 'sparkle', project: 'demo' }]);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 test('lighting preset requests accept only preset numbers 1 to 8', () => {
@@ -67,8 +99,8 @@ test('lighting preset requests accept only preset numbers 1 to 8', () => {
 });
 
 test('lighting presets use the expression token and their own rate limit', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'preset-')), file = join(dir, '.expression-token'), expressions: unknown[] = [], presets: unknown[] = [];
-  const handler = expressionRemote(file, message => expressions.push(message), message => presets.push(message));
+  const dir = await mkdtemp(join(tmpdir(), 'preset-')), expressions: unknown[] = [], presets: unknown[] = [];
+  const handler = expressionRemote(dir, message => expressions.push(message), message => presets.push(message));
   const token = (await call(handler, 'GET', '/__live/expression-token', { 'x-studio-request': '1' })).json.token as string;
   const post = (path: string, headers: Record<string, string>, body: string) => call(handler, 'POST', path, headers, body);
   expect((await post('/__live/lighting', {}, '{"preset":2}')).status).toBe(401);

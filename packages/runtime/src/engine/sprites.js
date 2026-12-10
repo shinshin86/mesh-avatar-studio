@@ -1,3 +1,5 @@
+const OPEN_MOUTHS = new Set(['mouth_a', 'mouth_a_half', 'mouth_i', 'mouth_o', 'mouth_e', 'mouth_u']);
+
 /** @param {ReturnType<import('./rig.js').createRig>} engine
  * @param {import('../rig/types').Rig} rig */
 export function createSpriteModule(engine, rig) {
@@ -27,9 +29,10 @@ export function createSpriteModule(engine, rig) {
   // below this the drawn closed mouth of the original image is shown (a barely open mouth
   // drawing looked like a stuck, oddly shaped mouth)
   const MOUTH_OPEN_MIN = 0.16;
-  // Closed mouths drawn for an expression (mouth_angry / mouth_sad) replace the closed mouth of
-  // the original image while it lasts; speaking still switches to the open mouth drawings.
-  const MOUTH_MOODS = ['angry', 'sad'];
+  const MOUTH_MOODS = {
+    angry: 'mouth_angry', sad: 'mouth_sad', smile: 'mouth_smile',
+    shy: 'mouth_shy', halfLidded: 'mouth_half_lidded',
+  };
 
   // Vowel regions on the form axis, with a little hysteresis so the drawing does not flicker
   // when the form hovers on a boundary.
@@ -48,9 +51,11 @@ export function createSpriteModule(engine, rig) {
   const EYE_OPEN_MIN = 0.75, EYE_CLOSED_MAX = 0.3, EYE_FADE_SEC = 0.06;
 
   // Open eyes drawn for an expression (eyes_sad / eyes_surprise) replace the open and half-open
-  // eye while it lasts; a blink still switches to the closed drawing. The angry face keeps the
-  // half-closed eye (a drawn glare read as a different character) and only swaps the mouth.
-  const EYE_MOODS_DRAWN = ['sad', 'surprise'];
+  // eye while it lasts; a blink still switches to the closed drawing.
+  const EYE_MOODS_DRAWN = {
+    sad: 'eyes_sad', surprise: 'eyes_surprise', angry: 'eyes_angry',
+    shy: 'eyes_shy', halfLidded: 'eyes_half_lidded',
+  };
   function eyeSprite(open, smile, mood = null) {
     if (mood && open >= EYE_CLOSED_MAX) return mood;
     if (open >= EYE_OPEN_MIN) return null;
@@ -81,16 +86,16 @@ export function createSpriteModule(engine, rig) {
   /**
    * @param R        Renderer
    * @param sheet    parsed sprites.json ({ build, layers: { name: [x, y, w, h] } })
-   * @param imgs     { name: HTMLImageElement }
-   * @param buildGrid, alphaOf  helpers from the renderer / page
+   * @param {Record<string, HTMLImageElement>} imgs
+   * @param buildGrid helper from the renderer
+   * @param alphaOf reads image transparency
    */
   function createSprites(R, sheet, imgs, buildGrid, alphaOf) {
-    const items = {};
+    const items = Object.create(null);
     // draw order matters for the cross-fades: half-closed and expression eyes under closed / smiling,
     // expression closed mouths under open ones (the fade-in frame is drawn on top)
-    const shut = n => n.startsWith('eyes_closed') || n.startsWith('eyes_smile');
-    const moodMouth = n => MOUTH_MOODS.some(m => n === `mouth_${m}`);
-    const order = n => (shut(n) ? 1 : n.startsWith('eyes_') ? 0 : moodMouth(n) ? 2 : 3);
+    const shut = n => /^eyes_(closed|smile)(?:_[01])?$/.test(n);
+    const order = n => (shut(n) ? 1 : n.startsWith('eyes_') ? 0 : OPEN_MOUTHS.has(n) ? 3 : 2);
     const entries = Object.entries(sheet.layers).sort((x, y) => order(x[0]) - order(y[0]));
     for (const [name, rect] of entries) {
       const mesh = buildGrid(rect, rig.mesh.spriteCell, alphaOf(imgs[name]), imgs[name].width);
@@ -109,7 +114,10 @@ export function createSpriteModule(engine, rig) {
     // layered eye and the shader mouth instead of hiding them under a drawing that is not there.
     // Only an eye with both the closed and the half-closed drawing is held open for the sprites.
     const eyesDrawn = [0, 1].map(i => Boolean(items[`eyes_closed_${i}`] && items[`eyes_half_${i}`]));
-    const mouthsDrawn = Object.values(MOUTH_SHAPES).some(def => items[def.sprite]);
+    const mouthShapes = { ...MOUTH_SHAPES };
+    if (items.mouth_e) mouthShapes.e = { sprite: 'mouth_e', ref: 0.65, width: 1 };
+    if (items.mouth_u) mouthShapes.u = { sprite: 'mouth_u', ref: 0.75, width: 1 };
+    const mouthsDrawn = Object.values(mouthShapes).some(def => items[def.sprite]);
     const frameFor = (want, i) => {
       if (want === 'eyes_smile' && !items[`eyes_smile_${i}`]) want = 'eyes_closed';
       return want === 'open' || items[`${want}_${i}`] ? want : 'open';
@@ -139,11 +147,12 @@ export function createSpriteModule(engine, rig) {
        * Show / hide and deform the sprites for this frame.
        * Returns which eyes are covered by a sprite, so the layered eye parts can be hidden, and
        * whether a drawing shows the mouth, so the shader mouth can be left out.
-       * `mood` (angry / sad / surprise) picks drawn expression eyes (sad, surprise) and closed
-       * mouths (angry, sad) when the avatar has them.
+       * @param {string | { eyes?: string | null, blink?: boolean, mouth?: string | null } | null} mood
+       * Built-in mood or explicit sprite names for a custom expression.
        */
       update(P, phys, dt = 1 / 60, mood = null) {
         for (const it of Object.values(items)) it.layer.visible = false;
+        const spec = typeof mood === 'string' ? { eyes: EYE_MOODS_DRAWN[mood], mouth: MOUTH_MOODS[mood] } : mood;
         const covered = [false, false];
         const eyes = [
           [P.eyeROpen, P.eyeSmile],
@@ -153,8 +162,8 @@ export function createSpriteModule(engine, rig) {
         // EYE_FADE_SEC (a time-based cross-fade, so no double image is ever held)
         eyes.forEach(([open, smile], i) => {
           const st = eyeState[i];
-          const drawn = EYE_MOODS_DRAWN.includes(mood) && items[`eyes_${mood}_${i}`] ? `eyes_${mood}` : null;
-          const want = frameFor(eyeSprite(open, smile, drawn) ?? 'open', i);
+          const drawn = spec?.eyes && items[`${spec.eyes}_${i}`] ? spec.eyes : null;
+          const want = frameFor((drawn && spec.blink === false ? drawn : eyeSprite(open, smile, drawn)) ?? 'open', i);
           if (want !== st.cur) { st.prev = st.cur; st.cur = want; st.t = 0; }
           // A redraw without elapsed time (a paused preview moving a slider) shows the target
           // frame at once; otherwise the fade would stay at its first frame.
@@ -180,16 +189,17 @@ export function createSpriteModule(engine, rig) {
         });
         const shape = mouthShape(P.mouthOpen, P.mouthForm, lastShape);
         lastShape = shape;
-        const def = shape && MOUTH_SHAPES[shape];
+        const def = shape && mouthShapes[shape];
         const mt = def && items[def.sprite];
         // the expression's closed mouth stays solid under an open mouth drawing until it has faded in
-        const closed = MOUTH_MOODS.includes(mood) && items[`mouth_${mood}`];
-        if (closed && (!mt || P.mouthOpen < MOUTH_OPEN_MIN + 0.04)) {
+        const closed = spec?.mouth && items[spec.mouth];
+        const showClosed = Boolean(closed && (!mt || P.mouthOpen < MOUTH_OPEN_MIN + 0.04));
+        if (showClosed) {
           closed.layer.visible = true;
           closed.layer.alpha = 1;
           place(closed, P, phys, 1);
         }
-        if (mt) {
+        if (mt && !(showClosed && mt === closed)) {
           mt.layer.visible = true;
           // fade in right above the threshold so the closed line hands over softly
           mt.layer.alpha = sstep(MOUTH_OPEN_MIN, MOUTH_OPEN_MIN + 0.04, P.mouthOpen);
@@ -197,8 +207,10 @@ export function createSpriteModule(engine, rig) {
           const squash = Math.min(1.1, Math.max(0.5, P.mouthOpen / def.ref));
           place(mt, P, phys, squash, def.width);
         }
-        // the shader mouth stays off while a drawing could show the mouth: closed, or a drawn shape
-        return { eyes: covered, mouth: shape, mouthDrawn: mouthsDrawn && (!def || Boolean(mt)) };
+        // Preserve the shader fallback on legacy partial sheets with only angry/sad mouths.
+        const legacyClosed = mood === 'angry' || mood === 'sad';
+        const mouthDrawn = (showClosed && !legacyClosed) || (mouthsDrawn && (!def || Boolean(mt)));
+        return { eyes: covered, mouth: shape, mouthDrawn };
       },
       /** Whether each eye has the closed and half-closed drawings, so the layered eye stays open. */
       eyesDrawn,
@@ -207,12 +219,23 @@ export function createSpriteModule(engine, rig) {
   return { createSprites, mouthShape, eyeSprite };
 }
 
-// Expressions (live overlay names and motion expression keys) that have drawn variants: open
-// eyes for sad and surprise, a closed mouth for angry and sad.
-const EYE_MOODS = { angry: 'angry', angryTalk: 'angry', sad: 'sad', sadTalk: 'sad', surprise: 'surprise', surprisedTalk: 'surprise' };
+// Live overlay names and motion expression keys that can select drawn variants.
+const EYE_MOODS = {
+  angry: 'angry', angryTalk: 'angry', sad: 'sad', sadTalk: 'sad', surprise: 'surprise', surprisedTalk: 'surprise',
+};
+const EXTENDED_MOODS = {
+  halfLidded: 'halfLidded', jito: 'halfLidded', shy: 'shy', smile: 'smile', happyTalk: 'smile',
+};
 
 /** The drawn-eye / mouth mood for the live expression, else for the motion expression (if it is applied). */
 export function eyeMood(overlay, expression) {
   if (overlay && overlay !== 'neutral') return EYE_MOODS[overlay] ?? null;
   return (expression && EYE_MOODS[expression]) ?? null;
+}
+
+/** @param {import('./custom-expressions').CustomExpression | null} activeCustom */
+export function expressionSpriteSpec(activeCustom, overlayName, motionExpr) {
+  if (activeCustom) return { eyes: activeCustom.eyes, blink: activeCustom.blink, mouth: activeCustom.mouth };
+  const name = overlayName && overlayName !== 'neutral' ? overlayName : motionExpr;
+  return Object.hasOwn(EXTENDED_MOODS, name) ? EXTENDED_MOODS[name] : eyeMood(overlayName, motionExpr);
 }

@@ -5,6 +5,7 @@ import { createMeshAvatarImpl } from './createMeshAvatar.js';
 import { OVERLAY_EXPRESSIONS } from './expression-overlay.js';
 import type { LipSyncSettings } from './lip-sync';
 import type { ExpressionSettings } from './expression-settings';
+import type { AvatarExpressionInfo, CustomExpression } from './custom-expressions';
 import type { VoiceVowel } from './vowel-detector';
 
 export type LiveExpression = keyof typeof OVERLAY_EXPRESSIONS;
@@ -22,8 +23,10 @@ export interface MeshAvatarOptions {
   lipSync?: LipSyncSettings;
   /** Optional per-expression settings for live expressions, such as `{ surprise: { mouthOpen: 0.45 } }`. */
   expressions?: ExpressionSettings;
+  customExpressions?: CustomExpression[];
 }
 export interface MeshAvatar {
+  readonly expressions: ReadonlyArray<AvatarExpressionInfo>;
   readonly motions: { id: string; label: string; idle: boolean }[];
   setLighting(settings: Partial<LightingSettings>): void;
   getLightingStats(): { normalMs: number; computedLayers: number; cachedLayers: number };
@@ -39,9 +42,11 @@ export interface MeshAvatar {
   setSpeaking(on: boolean): void;
   setEmotion(tag: string | null, options?: { playMotion?: boolean }): void;
   /** parameters:false selects drawn expression sprites only, leaving numeric parameters unchanged. */
-  setExpression(name: LiveExpression, options?: { parameters?: boolean }): void;
+  setExpression(name: string, options?: { parameters?: boolean }): void;
   /** Show the named overlay layers from built/overlays/overlays.json and hide the rest; unknown names are ignored. */
   setOverlays(names: string[]): void;
+  /** With includeCustom, name can also be an ID defined by the avatar. */
+  getExpression(options: { includeCustom: true }): { name: string; active: boolean };
   getExpression(): { name: LiveExpression; active: boolean };
   setTalkGain(gain: number): void;
   play(id: string): void;

@@ -16,8 +16,12 @@ import numpy as np
 from agent_common import (
     ALL_EYE_VARIANTS,
     ALL_MOUTH_VARIANTS,
+    EXTENDED_EYE_VARIANTS,
+    EXTENDED_MOUTH_VARIANTS,
+    custom_variants_from_manifest,
     edit_masks,
     inside_repo,
+    is_eye_variant,
     project_image,
     read_rig,
 )
@@ -41,11 +45,11 @@ def regions(project, rig, size, name):
     legacy = (
         project
         / "variant-masks"
-        / ("eyes_edit_mask.png" if name in ALL_EYE_VARIANTS else "mouth_edit_mask.png")
+        / ("eyes_edit_mask.png" if is_eye_variant(name) else "mouth_edit_mask.png")
     )
     if mask_path.exists() or legacy.exists():
         region = load_mask(mask_path if mask_path.exists() else legacy, size)
-        if name in ALL_EYE_VARIANTS:
+        if is_eye_variant(name):
             count, labels = cv2.connectedComponents(region)
             if count != 3:
                 raise ValueError(
@@ -57,7 +61,7 @@ def regions(project, rig, size, name):
             return [(labels == i).astype(np.uint8) for i in components]
         return [region]
     eyes, mouth = edit_masks(rig, size)
-    return eyes if name in ALL_EYE_VARIANTS else [mouth]
+    return eyes if is_eye_variant(name) else [mouth]
 
 
 def visible(image):
@@ -193,8 +197,12 @@ def build(project, output=None, tolerance=8):
     if rig["image"] != {"width": source_image.width, "height": source_image.height}:
         raise ValueError("rig.image must match source.png")
     images, meta = {}, {}
-    for name in (*ALL_EYE_VARIANTS, *ALL_MOUTH_VARIANTS):
-        path = project / "variants" / f"{name}.png"
+    standard = (*ALL_EYE_VARIANTS, *ALL_MOUTH_VARIANTS)
+    variants = project / "variants"
+    optional = {*EXTENDED_EYE_VARIANTS, *EXTENDED_MOUTH_VARIANTS, *custom_variants_from_manifest(project)}
+    extra = sorted(name for name in optional.difference(standard) if (variants / f"{name}.png").is_file())
+    for name in (*standard, *extra):
+        path = variants / f"{name}.png"
         if not path.exists():
             print(f"Skipping missing variant: {name}")
             continue
@@ -221,7 +229,7 @@ def build(project, output=None, tolerance=8):
             x0, y0, x1, y1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
             crop = variant[y0:y1, x0:x1].copy()
             crop[..., 3] = (crop[..., 3] * weight[y0:y1, x0:x1]).astype(np.uint8)
-            layer = f"{name}_{i}" if name in ALL_EYE_VARIANTS else name
+            layer = f"{name}_{i}" if is_eye_variant(name) else name
             images[layer] = crop
             meta[layer] = [int(x0), int(y0), int(x1 - x0), int(y1 - y0)]
     if not images:

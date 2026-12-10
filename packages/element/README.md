@@ -63,7 +63,7 @@ The element defaults to `display: block; aspect-ratio: 1 / 1`. Set its width in 
 | --- | --- | --- |
 | `src` | A `.mavatar` URL or avatar folder URL | [Miko on GitHub Pages](https://shinshin86.github.io/mesh-avatar-studio/miko.mavatar) |
 | `fit` | `contain`, `cover` | `contain` |
-| `expression` | `neutral`, `smile`, `shy`, `surprise`, `halfLidded`, `angry`, `sad`, `wink` | `neutral` |
+| `expression` | `neutral`, `smile`, `shy`, `surprise`, `halfLidded`, `angry`, `sad`, `wink`, or a custom ID from the avatar | `neutral` |
 | `emotion` | `happy`, `sad`, `angry`, `surprised`, `relaxed`, `neutral` | Unset |
 | `paused` | Boolean attribute; presence pauses animation | Absent |
 | `no-idle` | Boolean attribute; presence disables automatic idle motion | Absent |
@@ -73,6 +73,12 @@ The element defaults to `display: block; aspect-ratio: 1 / 1`. Set its width in 
 | `overlays` | Space-separated overlay layer names to show, such as `glasses`; names come from the avatar's `built/overlays/overlays.json`, and unknown names are ignored | None shown |
 
 Attributes can be changed after loading. Connection and `src` / `fit` changes in the same task are combined into one load in a microtask; `load(source)` starts immediately. Changing `src` or `fit` destroys the current avatar and loads a new one. After `load(source)`, changing `fit` reloads that source; changing `src` switches back to the attribute URL. A failed load leaves the element empty; listen for `error` to show a fallback. Unknown expression, emotion or fit values warn once per attribute/value pair rather than throwing.
+
+For a custom expression, set its ID as the attribute, for example `expression="sparkle"`.
+The element resolves the ID after the avatar loads. Use `(await element.ready).expressions`
+to fill your own expression controls. `CustomExpression`, `CustomExpressionParameters`,
+and `AvatarExpressionInfo` are available as type exports.
+
 
 ## Properties, methods and events
 

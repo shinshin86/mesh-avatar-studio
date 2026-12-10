@@ -8,15 +8,20 @@ const settings = viewSettings(location.search);
 document.documentElement.style.background = settings.background;
 const canvas = document.querySelector<HTMLCanvasElement>('#avatar')!;
 const pose = new LivePose(settings.project);
+let previousExpression: string | undefined;
 let avatarInstance: import('mesh-avatar').MeshAvatar | undefined;
 const unsubscribeLighting = receiveLighting(settings.project, value => { settings.lighting = value; avatarInstance?.setLighting(value); });
 const unsubscribeOverlays = receiveOverlays(settings.project, value => { settings.overlays = value; avatarInstance?.setOverlays(value); });
 const unsubscribe = receiveLiveParameters(data => pose.receive(data, performance.now()));
 const unsubscribeExpression = receiveLiveExpression(data => pose.receiveExpression(data, performance.now()));
 void createAvatarView(canvas, settings, (avatar, now, dt) => {
-  const expression = pose.sampleExpression(now);
-  avatar.setExpression(expression, { parameters: false });
-  canvas.dataset.expression = expression;
+  const requested = pose.sampleExpression(now);
+  const expression = avatar.expressions.some(item => item.id === requested) ? requested : 'neutral';
+  if (expression !== previousExpression) {
+    avatar.setExpression(expression, { parameters: false });
+    canvas.dataset.expression = expression;
+    previousExpression = expression;
+  }
   const sampled = pose.sample(now, dt);
   canvas.dataset.live = sampled.active ? 'active' : 'idle';
   avatar.setAutoIdle(settings.idle && !sampled.active); avatar.setAutoMotion(settings.idle && !sampled.active);

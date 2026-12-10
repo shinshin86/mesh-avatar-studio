@@ -1,4 +1,4 @@
-import { LIVE_EXPRESSIONS, type LiveExpression } from 'mesh-avatar';
+import { LIVE_EXPRESSIONS, type AvatarExpressionInfo, type LiveExpression } from 'mesh-avatar';
 
 /** Shown when the element has no `src`: the Miko sample published with the Mesh Avatar Studio site. */
 export const DEFAULT_SRC = 'https://shinshin86.github.io/mesh-avatar-studio/miko.mavatar';
@@ -11,6 +11,10 @@ export type Fit = 'contain' | 'cover';
 export function parseExpression(value: string | null): LiveExpression | undefined {
   if (value === null || value === '') return 'neutral';
   return (LIVE_EXPRESSIONS as string[]).includes(value) ? value as LiveExpression : undefined;
+}
+
+export function resolveExpression(value: string | null, expressions: ReadonlyArray<AvatarExpressionInfo>) {
+  return parseExpression(value) ?? expressions.find(entry => entry.id === value)?.id;
 }
 
 /** Returns the emotion, null when the attribute is missing, or undefined when it is unknown. */

@@ -15,8 +15,16 @@ const NEUTRAL = Object.freeze({ eyeOpen: 1, eyeOpenL: 1, eyeSmile: 0, eyeSmileL:
 /**
  * @param {string} name
  * @param {Record<string, { mouthOpen?: number }>} [settings] optional per-expression values (see expression-settings.ts)
+ * @param {import('./custom-expressions').CustomExpression[] | Map<string, import('./custom-expressions').CustomExpression>} [customExpressions]
  */
-export function overlayTarget(name, settings = {}) {
+export function overlayTarget(name, settings = {}, customExpressions = []) {
+  const custom = customExpressions instanceof Map ? customExpressions.get(name) : customExpressions.find(entry => entry.name === name);
+  if (custom && !Object.hasOwn(OVERLAY_EXPRESSIONS, name)) {
+    const p = custom.parameters ?? {};
+    return { eyeOpen: p.eyeOpen ?? 1, eyeOpenL: p.eyeOpenL ?? p.eyeOpen ?? 1, eyeSmile: p.eyeSmile ?? 0,
+      eyeSmileL: p.eyeSmileL ?? p.eyeSmile ?? 0, blush: p.blush ?? 0, browY: p.browY ?? 0, browAngle: p.browAngle ?? 0,
+      mouthOpen: p.mouthOpen ?? 0, mouthForm: p.mouthForm ?? 0, gx: p.gazeX ?? 0, gy: p.gazeY ?? 0, pitch: p.pitch ?? 0 };
+  }
   const E = EXPRESSIONS[OVERLAY_EXPRESSIONS[name]]?.p ?? {}, pose = POSE[name] ?? {};
   const mouthOpen = name === 'neutral' ? undefined : settings[name]?.mouthOpen;
   return { eyeOpen: E.eyeOpen ?? 1, eyeOpenL: E.eyeOpenL ?? E.eyeOpen ?? 1, eyeSmile: E.eyeSmile ?? 0,
@@ -46,18 +54,25 @@ export function applyOverlay(P, m) {
 
 /** Smoothed switching. While neutral and settled the parameters pass through untouched. */
 export class ExpressionOverlay {
-  /** @type {keyof typeof OVERLAY_EXPRESSIONS} */
+  /** @type {string} */
   name = 'neutral';
   mix = { ...NEUTRAL };
-  /** @param {Record<string, { mouthOpen?: number }>} [settings] parsed per-expression settings */
-  constructor(settings = {}) { this.settings = settings; }
+  /**
+   * @param {Record<string, { mouthOpen?: number }>} [settings] parsed per-expression settings
+   * @param {import('./custom-expressions').CustomExpression[]} [customExpressions]
+   */
+  constructor(settings = {}, customExpressions = []) {
+    this.settings = settings;
+    this.customExpressions = new Map(customExpressions.map(entry => [entry.name, entry]));
+  }
   /** @param {string} name */
-  set(name) { this.name = Object.hasOwn(OVERLAY_EXPRESSIONS, name) ? /** @type {keyof typeof OVERLAY_EXPRESSIONS} */ (name) : 'neutral'; }
+  set(name) { this.name = Object.hasOwn(OVERLAY_EXPRESSIONS, name) || this.customExpressions.has(name) ? name : 'neutral'; }
+  get activeCustom() { return this.customExpressions.get(this.name) ?? null; }
   /** True while an expression is shown or still fading out. */
   get active() { return this.name !== 'neutral' || Object.keys(NEUTRAL).some(k => Math.abs(this.mix[k] - NEUTRAL[k]) > 1e-3); }
   apply(P, dt) {
     if (!this.active) { this.mix = { ...NEUTRAL }; return P; }
-    const target = overlayTarget(this.name, this.settings), k = 1 - Math.exp(-Math.max(0, dt) * 12);
+    const target = overlayTarget(this.name, this.settings, this.customExpressions), k = 1 - Math.exp(-Math.max(0, dt) * 12);
     for (const key of Object.keys(NEUTRAL)) this.mix[key] += (target[key] - this.mix[key]) * k;
     return applyOverlay(P, this.mix);
   }

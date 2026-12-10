@@ -18,3 +18,8 @@ export { packAvatar, unpackAvatar } from './format/zip';
 export { openAvatar, loadMeshAvatar } from './format/open';
 export type { AvatarPackage, AvatarSource, OpenAvatarOptions } from './format/open';
 export { ARM_DEFAULTS } from './engine/arms.js';
+export {
+  CUSTOM_EXPRESSION_NAME_RE, CUSTOM_EYE_SPRITE_RE, CUSTOM_MOUTH_SPRITE_RE, MAX_CUSTOM_EXPRESSIONS,
+  CUSTOM_EXPRESSION_PARAMETER_RANGES, isCustomExpressionName, parseCustomExpressions,
+} from './engine/custom-expressions';
+export type { CustomExpression, CustomExpressionParameters, AvatarExpressionInfo } from './engine/custom-expressions';

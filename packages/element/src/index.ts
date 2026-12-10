@@ -1,11 +1,11 @@
 import { attachAudioLipSync, loadMeshAvatar, parseManifest, type AudioLipSyncHandle, type AudioLipSyncOptions,
   type AudioLipSyncSource, type AvatarSource, type MeshAvatar, type LipSyncSettings, type VoiceVowel } from 'mesh-avatar';
-import { DEFAULT_SRC, frameSeconds, parseEmotion, parseExpression, parseFit, parseOverlays, ReadySignal, type Fit } from './attributes.js';
+import { DEFAULT_SRC, frameSeconds, parseEmotion, parseExpression, parseFit, parseOverlays, ReadySignal, resolveExpression, type Fit } from './attributes.js';
 import { nextReaction, normalizePointer, PointerFollow, tracksPointer } from './interaction.js';
 
 export { DEFAULT_SRC, EMOTIONS } from './attributes.js';
 export type { Emotion, Fit } from './attributes.js';
-export type { AvatarSource, MeshAvatar, LiveExpression, LipSyncSettings, ClothTuning } from 'mesh-avatar';
+export type { AvatarSource, MeshAvatar, LiveExpression, LipSyncSettings, ClothTuning, CustomExpression, CustomExpressionParameters, AvatarExpressionInfo } from 'mesh-avatar';
 export type { AudioLipSyncSource, AudioLipSyncOptions, AudioLipSyncHandle, VoiceVowel } from 'mesh-avatar';
 
 export interface InteractDetail {
@@ -192,13 +192,15 @@ export class MeshAvatarElement extends Base {
     } else if (name === 'interactive') {
       this.#updateInteractive();
     } else if (this.#avatar) {
+      // A pending source change may load an avatar that knows this custom name.
+      if (name === 'expression' && this.#scheduled && !parseExpression(value)) return;
       this.#apply(this.#avatar, name);
     }
   }
 
   #apply(avatar: MeshAvatar, name: string) {
     if (name === 'expression') {
-      const expression = parseExpression(this.getAttribute('expression'));
+      const expression = resolveExpression(this.getAttribute('expression'), avatar.expressions);
       if (expression) avatar.setExpression(expression); else this.#warn(name, this.getAttribute(name));
     } else if (name === 'emotion') {
       const emotion = parseEmotion(this.getAttribute('emotion'));

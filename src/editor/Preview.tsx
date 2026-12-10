@@ -2,7 +2,7 @@ import { LipSyncSettings } from './LipSyncSettings';
 import { LightingControls, LightHandle, lightingText } from '../lighting/Controls';
 import { loadLighting, saveLighting } from '../lighting/storage';
 import { useEffect, useRef, useState } from 'react';
-import { createMeshAvatar, type MeshAvatar, PARAMS, type Rig, type LipSyncSettings as AudioSettings } from 'mesh-avatar';
+import { createMeshAvatar, type MeshAvatar, type CustomExpression, PARAMS, type Rig, type LipSyncSettings as AudioSettings } from 'mesh-avatar';
 import { VOWELS, skippedKanaCharacters } from '../../packages/runtime/src/engine/kana.js';
 import { useI18n } from './i18n';
 import { Icon } from './Icon';
@@ -33,8 +33,9 @@ export type PreviewExportContext = Pick<RenderOptions, 'rig' | 'assets' | 'light
   ready: boolean;
 };
 
-export function Preview({ projectKey, rig, assets, lipSync, onLipSyncChange, hasMouthSprites, onDrawMouth, onExportContext }: {
+export function Preview({ projectKey, rig, assets, lipSync, customExpressions, expression, onOverlayNames, onLipSyncChange, hasMouthSprites, onDrawMouth, onExportContext }: {
   projectKey: string; rig: Rig; assets?: Record<string, string>; lipSync?: AudioSettings;
+  customExpressions: CustomExpression[]; expression: string; onOverlayNames(names: string[]): void;
   onLipSyncChange(value: AudioSettings): void; hasMouthSprites: boolean; onDrawMouth?: () => void;
   onExportContext(value: PreviewExportContext | undefined): void;
 }) {
@@ -43,7 +44,7 @@ export function Preview({ projectKey, rig, assets, lipSync, onLipSyncChange, has
   const lightRef = useRef(lighting); lightRef.current = lighting;
   const canvas = useRef<HTMLCanvasElement>(null);
   const avatar = useRef<MeshAvatar | null>(null);
-  const loadedFor = useRef<Pick<PreviewExportContext, 'rig' | 'assets'> | undefined>(undefined);
+  const loadedFor = useRef<Pick<PreviewExportContext, 'rig' | 'assets'> & { customExpressions: CustomExpression[] } | undefined>(undefined);
   const [status, setStatus] = useState<'loading' | 'updating' | 'ready' | 'previewError'>('loading');
   const [revision, setRevision] = useState(0);
   const [idle, setIdle] = useState(true);
@@ -70,24 +71,34 @@ export function Preview({ projectKey, rig, assets, lipSync, onLipSyncChange, has
     }).catch(() => undefined);
     return () => { cancelled = true; };
   }, [assets]);
+  useEffect(() => { onOverlayNames(overlayNames); }, [onOverlayNames, overlayNames]);
   useEffect(() => { avatar.current?.setOverlays(shownOverlays); avatar.current?.advance(0); setRevision(current => current + 1); }, [shownOverlays]);
   const skipped = skippedKanaCharacters(text).join(' ');
-  const controls = useRef({ idle, stress, parameters });
-  controls.current = { idle, stress, parameters };
+  const controls = useRef({ idle, stress, parameters, lip, audioActive, expression });
+  controls.current = { idle, stress, parameters, lip, audioActive, expression };
+  useEffect(() => {
+    const value = avatar.current;
+    if (!value) return;
+    value.setExpression(expression);
+    const current = controls.current;
+    if (!current.idle && !current.stress && !current.lip && !current.audioActive) value.advanceParameters(0.5);
+    value.advance(0);
+  }, [expression]);
   useEffect(() => {
     let cancelled = false;
     let instance: MeshAvatar | undefined;
     setStatus('updating');
     const timer = setTimeout(() => {
       Promise.resolve(assets ?? openSampleAvatar().then(value => value.assets))
-        .then(loadedAssets => createMeshAvatar(canvas.current!, { rig, assets: loadedAssets, manual: true })).then(value => {
+        .then(loadedAssets => createMeshAvatar(canvas.current!, { rig, assets: loadedAssets, manual: true, customExpressions })).then(value => {
         if (cancelled) { value.destroy(); return; }
         instance = value;
         avatar.current = value;
-        loadedFor.current = { rig, assets };
+        loadedFor.current = { rig, assets, customExpressions };
         value.setLighting(lightRef.current);
         value.setOverlays(shownRef.current);
         const control = controls.current;
+        value.setExpression(control.expression);
         value.setAutoIdle(control.idle && !control.stress);
         value.setAutoMotion(control.idle && !control.stress);
         value.setParameters(control.idle && !control.stress ? control.parameters : { ...defaults, ...control.parameters });
@@ -106,7 +117,7 @@ export function Preview({ projectKey, rig, assets, lipSync, onLipSyncChange, has
         loadedFor.current = undefined;
       }
     };
-  }, [rig, idle, stress, assets]);
+  }, [rig, idle, stress, assets, customExpressions]);
   useEffect(() => {
     const value = avatar.current;
     if (!value) return;
@@ -147,7 +158,7 @@ export function Preview({ projectKey, rig, assets, lipSync, onLipSyncChange, has
     avatar.current?.setLighting(lighting);
     avatar.current?.advance(0);
   }, [lighting, projectKey]);
-  const exportReady = status === 'ready' && loadedFor.current?.rig === rig && loadedFor.current.assets === assets;
+  const exportReady = status === 'ready' && loadedFor.current?.rig === rig && loadedFor.current.assets === assets && loadedFor.current.customExpressions === customExpressions;
   const motions = exportReady ? avatar.current?.motions : undefined;
   useEffect(() => {
     onExportContext({ projectKey, rig, assets, lighting, shownOverlays, parameters, motions, ready: exportReady });
@@ -156,7 +167,7 @@ export function Preview({ projectKey, rig, assets, lipSync, onLipSyncChange, has
   return (
     <section className="panel preview-panel">
       <div className="panel-title"><h2>{t.preview}</h2><span role="status" data-testid="preview-status" data-state={status}>{t[status]}</span>{tab === 'lip' && <button className="icon-button lip-idle-toggle" aria-label={idle ? t.pause : t.play} title={idle ? t.pause : t.play} data-testid="idle-toggle" aria-pressed={idle} onClick={() => setIdle(current => !current)}><Icon name={idle ? 'pause' : 'play'} /></button>}</div>
-      <div className="lighting-preview"><canvas ref={canvas} data-testid="preview" data-revision={revision} className="preview-canvas"
+      <div className="lighting-preview"><canvas ref={canvas} data-testid="preview" data-revision={revision} data-expression={expression} className="preview-canvas"
         style={{ aspectRatio: `${rig.image.width * (1 + 2 * rig.view.padSide)} / ${rig.image.height * (1 + rig.view.padTop)}` }} />
       {lightingOpen && <LightHandle value={lighting} onChange={setLighting} language={language} />}
       </div>

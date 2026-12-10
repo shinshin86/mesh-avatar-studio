@@ -141,7 +141,7 @@ uv run tools/variant-requests.py projects/<name>
 
 这会在 `projects/<name>/variant-requests/` 中为每个差分生成（闭眼 / 半闭眼 / 笑眼；嘴型 あ、半张あ、い、お；悲伤 / 惊讶的表情眼睛；生气 / 悲伤的闭嘴）一张编辑蒙版、对应提示词，和一份 README。
 
-表情眼睛（`eyes_sad`、`eyes_surprise`）和闭嘴（`mouth_angry`、`mouth_sad`）是可选项，仅在用户要求时制作。这些眼睛使用眼部蒙版，蒙版不包含眉毛：绑定本身已经为每种表情移动眉毛，绘制眉毛会导致显示两次。嘴部使用嘴部蒙版并保持闭合。生气和半眯眼表情使用 `eyes_half`，因此不需要单独的眼部绘制。
+表情眼睛（`eyes_sad`、`eyes_surprise`）和闭嘴（`mouth_angry`、`mouth_sad`）是可选项，仅在用户要求时制作。这些眼睛使用眼部蒙版，蒙版不包含眉毛：绑定本身已经为每种表情移动眉毛，绘制眉毛会导致显示两次。嘴部使用嘴部蒙版并保持闭合。如果没有对应的扩展眼睛差分，生气和半眯眼表情会使用 `eyes_half`。
 
 生成前先征求用户同意：生图会把 `source.png` 和蒙版发送给生图工具。如果用户拒绝，到此为止；没有差分虚拟形象也能工作。
 
@@ -155,6 +155,16 @@ uv run tools/variant-requests.py projects/<name>
 uv run tools/build-sprites.py projects/<name>
 ```
 它会把通过检查的差分切成 `built/sprites/`。再次渲染姿态（第 5 步）；`angry`、`sad` 和 `surprise` 帧会显示表情眼睛和嘴。
+
+### 可选扩展差分与自定义表情
+
+如需额外的眼睛、闭嘴差分或 E、U 元音嘴型，请运行
+`uv run tools/variant-requests.py projects/<name> --extended`。
+可在 Studio 的「自定义表情（可选）」中或 `avatar.json.customExpressions` 里定义表情。
+请求工具会为每个自定义眼睛和嘴型生成蒙版，提示词会包含表情名称和眨眼设置。
+例如，把 `sparkle` 表情的图片以 `eyes_sparkle.png` 和 `mouth_sparkle.png` 保存到 `variants/`。
+放入与原图同尺寸的 PNG 后运行 `build-sprites.py`，再到 Studio 检查表情、眨眼和元音嘴型的切换。
+[文件格式](format.md#custom-expressions)
 
 ## 可选 — 衣物纵缝与分层
 

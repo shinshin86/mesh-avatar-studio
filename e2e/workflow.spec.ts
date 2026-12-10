@@ -71,10 +71,12 @@ test('a failed build leaves the previous layers and view, with a useful reason a
 });
 test('requests provide masks, root handoff and prompts; drops accept valid drawings and reject outside changes atomically', async ({ page, context }) => {
   test.setTimeout(120000); await context.grantPermissions(['clipboard-read', 'clipboard-write']); await open(page);
-  const panel = page.getByTestId('variants-panel'); await expect(panel.getByRole('checkbox')).toHaveCount(3);
+  const panel = page.getByTestId('variants-panel'); await expect(panel.getByRole('checkbox')).toHaveCount(4);
   await expect(panel.getByTestId('ask-agent-variants')).toHaveCount(0);
   await expect(panel.locator('.manual-variants')).not.toHaveAttribute('open', '');
-  await panel.getByRole('checkbox', { name: 'Mouth', exact: true }).check();
+  const mouth = panel.getByRole('checkbox', { name: 'Mouth', exact: true });
+  await expect(mouth.locator('..').locator('.variant-count')).toHaveText('Missing');
+  await mouth.check();
   const agent = page.getByTestId('ask-agent-variants'); await agent.getByRole('button', { name: 'Copy folder path', exact: true }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(resolve('.'));
   await agent.getByRole('button', { name: 'Copy message', exact: true }).click();
@@ -102,7 +104,7 @@ test('requests provide masks, root handoff and prompts; drops accept valid drawi
   await page.getByRole('tab', { name: 'Lip sync', exact: true }).click(); await page.getByRole('button', { name: 'あ', exact: true }).click(); await page.waitForTimeout(300);
   const before = await pixels(page); await drop(page, PNG.sync.write(source), 'mouth_a.png');
   await expect(panel.getByRole('status').filter({ hasText: 'Accepted; preview updated.' })).toBeVisible({ timeout: 60000 });
-  await expect(panel.locator('.variant-count').last()).toHaveText('1 of 4 images');
+  await expect(mouth.locator('..').locator('.variant-count')).toHaveText('1 of 4 images');
   await expect(page.getByTestId('preview-status')).toHaveAttribute('data-state', 'ready'); await page.waitForTimeout(300);
   expect(await pixels(page)).not.toBe(before);
   const savedVariant = await readFile(join(directory, 'variants/mouth_a.png')), savedManifest = await readFile(join(directory, 'built/sprites/sprites.json'));
@@ -171,7 +173,7 @@ test('external sprite updates load automatically while keeping edited outlines, 
   for (let y = Math.round(cy) - 3; y <= Math.round(cy) + 3; y++) for (let x = Math.round(cx) - 6; x <= Math.round(cx) + 6; x++) image.data.set([170, 38, 65, 255], (y * image.width + x) * 4);
   await mkdir(join(directory, 'variants'), { recursive: true }); await writeFile(join(directory, 'variants/mouth_a.png'), PNG.sync.write(image));
   await runTool(resolve('.'), directory, 'build-sprites');
-  await expect(page.getByTestId('variants-panel').locator('.variant-count').last()).toHaveText('1 of 4 images', { timeout: 20000 });
+  await expect(mouth.locator('..').locator('.variant-count')).toHaveText('1 of 4 images', { timeout: 20000 });
   await expect(page.getByRole('status').filter({ hasText: 'Drawn variants loaded.' })).toBeVisible();
   await expect(mouth).toBeChecked();
   await expect(page.getByTestId('preview-status')).toHaveAttribute('data-state', 'ready'); await page.waitForTimeout(300);

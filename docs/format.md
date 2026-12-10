@@ -70,6 +70,7 @@ not included by `pack-avatar`. Without it the layer builder inpaints the covered
 | `thumbnail` | Optional preview-image filename relative to the root, normally `thumbnail.png`. |
 | `lipSync` | Optional mouth-movement settings: `granularity`, `openness`, `closeSpeed` (each optional, finite 0–1, default 0.5). Optional `preset` records the editor selection (`calm`, `default`, `lively`, `subtle`, `big`, `custom`); playback always uses the numbers. An omitted or empty block preserves existing behavior. |
 | `expressions` | Optional per-expression settings for the live expressions shown with `setExpression`, keyed by expression name (`smile`, `shy`, `surprise`, `halfLidded`, `angry`, `sad`, `wink`). Each entry may set `mouthOpen` (finite, 0–1), the expression's resting mouth opening. An omitted block or field keeps the built-in value. |
+| `customExpressions` | Optional ordered list of up to 64 named expressions. Each may select drawn eyes and a mouth, numeric face parameters, and overlay layers. |
 | `studio.version` | Optional version string identifying the Studio that prepared the avatar. |
 
 For example, `"lipSync": { "granularity": 0, "openness": 0.5, "closeSpeed": 0,
@@ -105,6 +106,41 @@ An existing folder without `avatar.json` has the effective manifest
 Archives must contain an explicit manifest. `parseManifest` validates known fields,
 returns a new object containing those fields, and throws an error naming `avatar.json`
 when they are invalid. It ignores unknown keys, including those inside `studio`.
+
+### Custom expressions
+
+```json
+{
+  "customExpressions": [
+    {
+      "name": "sparkle",
+      "label": "Starry eyes",
+      "eyes": "eyes_sparkle",
+      "blink": false,
+      "mouth": "mouth_smug",
+      "parameters": { "blush": 0.5, "gazeY": -0.2 },
+      "overlays": ["stars"]
+    }
+  ]
+}
+```
+
+- `name` is the case-sensitive ID passed to `setExpression`. It starts with an ASCII letter and
+  can contain up to 32 ASCII letters, digits, underscores and hyphens in total. IDs must be unique.
+  The eight built-in IDs and JavaScript prototype names are reserved.
+- `label` is optional display text of 1–64 characters after trimming. It defaults to `name`.
+- `eyes` and `mouth` select optional sprites. Use `eyes_` or `mouth_` followed by 1–58 ASCII
+  letters, digits, underscores or hyphens. `blink` defaults to `true`. Set it to `false` to keep
+  drawn eyes visible during blinks. The drawn closed mouth gives way to vowel drawings.
+- `parameters` values are finite numbers. `eyeOpen` and `eyeOpenL` range from 0 to 1.3.
+  `eyeSmile`, `eyeSmileL`, `blush` and `mouthOpen` range from 0 to 1.
+  `browY`, `browAngle`, `mouthForm`, `gazeX` and `gazeY` range from −1 to 1.
+  `pitch` ranges from −30 to 30 degrees. Eyes default to open and other parameters default
+  to zero. The left-eye values inherit the corresponding shared eye values when omitted.
+- `overlays` can contain up to 16 distinct layer names of 1–64 ASCII letters, digits, underscores
+  or hyphens. They appear alongside the layers selected with `setOverlays`.
+
+Older readers ignore the optional `customExpressions` field and unrecognized sprite names.
 
 ## Built layers: `built/layers.json`
 
@@ -174,16 +210,19 @@ individually; readers must not require a complete set.
 | `mouth_o` | Rounded mouth for “o”; also reused, with reduced width, for “u”. |
 | `mouth_angry` | Closed mouth for the angry expression (corners turned down). |
 | `mouth_sad` | Closed mouth for the sad expression (corners drooping). |
+| `eyes_angry_0`, `eyes_angry_1` | Optional drawn glare. |
+| `eyes_half_lidded_0`, `eyes_half_lidded_1` | Optional eyes for the half-lidded expression. |
+| `eyes_shy_0`, `eyes_shy_1` | Optional eyes for the shy expression. |
+| `mouth_smile`, `mouth_shy`, `mouth_half_lidded` | Optional closed mouths for those expressions. |
+| `mouth_e`, `mouth_u` | Optional open vowel drawings. Without them, “e” uses the widened `mouth_a_half` and “u” uses the narrowed `mouth_o`. |
+| `eyes_<id>_0`, `eyes_<id>_1`, `mouth_<id>` | Custom expression drawings. The manifest references the eye pair without its numeric suffix. |
 
-The eye suffix is the index in `rig.eyes`, not a separate left/right convention.
-The expression eyes replace the open and half-open eye while the live expression
-(`setExpression`: `sad`, `surprise`) or the emotion tag (`setEmotion`: `sad`, `surprised`)
-is active; a blink still switches to `eyes_closed`. They cover the same area as the other
-eye drawings and do not include the eyebrows, which the rig moves. The angry expression
-keeps `eyes_half`. The expression mouths replace the closed mouth while the angry or sad
-expression or emotion tag is active; while speaking, the open mouth drawings are shown over
-them. Without these drawings, those expressions look as before.
-Otherwise the original base drawing provides the closed mouth.
+The eye suffix is the index in `rig.eyes`. Expression eyes replace the open and half-open
+eyes while the matching expression or motion is active. During a blink the runtime uses the
+closed or smiling eye drawing, unless the custom expression sets `blink: false`. Use the same
+eye mask as for standard drawings and leave the eyebrows to the rig. The expression mouths
+replace the closed mouth until the open vowel drawing fades in. When an optional drawing is
+missing, the runtime uses the existing eye or mouth behavior.
 
 ## Overlay layers: `built/overlays/overlays.json`
 

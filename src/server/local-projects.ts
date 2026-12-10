@@ -6,11 +6,11 @@ import { resolve, relative, extname, sep, isAbsolute, dirname } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 // Vite bundles its config before applying aliases, so use the public source entry here.
-import { validateRig, unpackAvatar, validateAvatarFiles, parseManifest } from '../../packages/runtime/src/index';
+import { validateRig, unpackAvatar, validateAvatarFiles, parseCustomExpressions, parseManifest } from '../../packages/runtime/src/index';
 import { packProjectAvatar } from '../../packages/runtime/src/format/project-archive';
 import { checkEntryName } from '../../packages/runtime/src/format/zip';
 import type { LocalProject, LocalProjectEntry } from '../project-types';
-import { decodeVariants, JobError, projectJob, renameResilient, runTool, variantState, VARIANTS, type Runner } from './project-jobs';
+import { declaredVariants, decodeVariants, EXTENDED_VARIANTS, JobError, projectJob, renameResilient, runTool, variantState, VARIANTS, type Runner } from './project-jobs';
 
 const SAMPLE = 'sample-miko-qipao';
 const displayPath = (path: string) => path === homedir() ? '~' : path.startsWith(`${homedir()}${sep}`) ? `~${path.slice(homedir().length)}` : path;
@@ -33,6 +33,22 @@ async function exists(path: string) { try { await stat(path); return true; } cat
 async function checked(base: string, path: string) {
   if (!inside(base, resolve(path)) || !inside(base, await realpath(path))) throw new HttpError(400, 'Path must stay inside the project.');
   return path;
+}
+async function projectFolder(root: string, name: string) {
+  if (!safeName.test(name) || name === '.' || name === '..' || name.startsWith('.studio-job-')) throw new HttpError(400, 'Invalid project name.');
+  const parent = resolve(root, name === SAMPLE ? 'samples/miko-qipao' : 'projects');
+  const path = name === SAMPLE ? parent : resolve(parent, name);
+  // The root itself and every nested symlink must stay under the intended physical folder.
+  if (await realpath(parent) !== parent) throw new HttpError(400, 'Project root cannot redirect elsewhere.');
+  await checked(parent, path);
+  if (!(await stat(path)).isDirectory()) throw new HttpError(404, 'Project not found.');
+  return path;
+}
+export async function readProjectManifest(root: string, name: string) {
+  const path = await projectFolder(root, name);
+  const file = await checked(path, resolve(path, 'avatar.json'));
+  if (!(await stat(file)).isFile()) throw new HttpError(400, 'avatar.json: expected a regular file');
+  return parseManifest(JSON.parse(await readFile(file, 'utf8')));
 }
 export function revealFolder(path: string): Promise<void> {
   const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
@@ -151,9 +167,23 @@ export function localProjectMiddleware(root: string, reveal = revealFolder, runn
       await writeFile(temporary, JSON.stringify(rig, null, 2) + '\n', { flag: 'wx' }); await rename(temporary, target);
     } finally { await Promise.all([temporary, backup].map(file => unlink(file).catch(() => undefined))); }
   }
+  async function saveManifest(path: string, name: string, update: (raw: Record<string, unknown>) => Record<string, unknown>) {
+    const target = resolve(path, 'avatar.json'), temporary = resolve(path, `.avatar-${randomUUID()}.tmp`);
+    const raw = await exists(target) ? JSON.parse(await readFile(await checked(path, target), 'utf8'))
+      : { format: 'mesh-avatar', version: 1, name };
+    const manifest = update(raw);
+    try { await writeFile(temporary, JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' }); await rename(temporary, target); }
+    finally { await unlink(temporary).catch(() => undefined); }
+    return relative(root, target).split(sep).join('/');
+  }
+  async function allowedVariants(path: string) {
+    const manifest = resolve(path, 'avatar.json');
+    if (await exists(manifest)) await checked(path, manifest);
+    return new Set<string>([...VARIANTS, ...EXTENDED_VARIANTS, ...await declaredVariants(path)]);
+  }
   async function requests(path: string, name: string) {
     const items = [];
-    for (const variant of VARIANTS) {
+    for (const variant of await allowedVariants(path)) {
       const prompt = resolve(path, 'variant-requests', variant, 'prompt.md');
       if (await exists(prompt)) {
         await checked(path, resolve(path, 'variant-requests', variant, 'mask.png'));
@@ -163,16 +193,7 @@ export function localProjectMiddleware(root: string, reveal = revealFolder, runn
     }
     return items;
   }
-  async function folder(name: string) {
-    if (!safeName.test(name) || name === '.' || name === '..' || name.startsWith('.studio-job-')) throw new HttpError(400, 'Invalid project name.');
-    const parent = name === SAMPLE ? sample : base;
-    const path = name === SAMPLE ? sample : resolve(base, name);
-    // The root itself and every nested symlink must stay under the intended physical folder.
-    if (await realpath(parent) !== parent) throw new HttpError(400, 'Project root cannot redirect elsewhere.');
-    await checked(parent, path);
-    if (!(await stat(path)).isDirectory()) throw new HttpError(404, 'Project not found.');
-    return path;
-  }
+  const folder = (name: string) => projectFolder(root, name);
   async function info(name: string): Promise<LocalProject | null> {
     const path = await folder(name), rigPath = resolve(path, 'rig.json');
     const draft = resolve(path, 'rig.draft.json');
@@ -314,31 +335,43 @@ export function localProjectMiddleware(root: string, reveal = revealFolder, runn
       }
       if (req.method === 'GET' && tail.length === 1 && tail[0] === 'variants') {
         const manifest = resolve(path, 'built/sprites/sprites.json'); if (await exists(manifest)) await checked(path, manifest);
+        const avatarManifest = resolve(path, 'avatar.json');
+        if (await exists(avatarManifest)) await checked(path, avatarManifest);
         json(200, { variants: await variantState(path), requests: await requests(path, name) }); return;
       }
-      if (req.method === 'POST' && tail.length === 1 && ['rig', 'lip-sync', 'rebuild', 'variant-requests', 'import-variants'].includes(tail[0])) {
+      if (req.method === 'POST' && tail.length === 1 && ['rig', 'lip-sync', 'expressions', 'rebuild', 'variant-requests', 'import-variants'].includes(tail[0])) {
         if (name === SAMPLE) throw new HttpError(403, 'The sample is read-only.');
         if (!await sourceFile(path)) throw new HttpError(403, 'Source image is missing. This avatar is playback-only.');
         const action = tail[0], body = await readBody(req, action === 'import-variants' ? 36 * 1024 * 1024 : 1024 * 1024);
-        let files: ReturnType<typeof decodeVariants> = [];
-        if (action === 'import-variants') { try { files = decodeVariants(body); } catch (error) { throw new HttpError(400, (error as Error).message); } }
         if (saving.has(path)) throw new HttpError(409, 'A project operation is already in progress.');
         saving.add(path);
         try {
-          if (action === 'lip-sync') {
-            const target = resolve(path, 'avatar.json'), temporary = resolve(path, `.avatar-${randomUUID()}.tmp`);
-            let raw: Record<string, unknown> = { format: 'mesh-avatar', version: 1, name };
-            if (await exists(target)) raw = JSON.parse(await readFile(await checked(path, target), 'utf8'));
-            const manifest = { ...raw, lipSync: body };
-            try { manifest.lipSync = parseManifest(manifest).lipSync; } catch (error) { throw new HttpError(400, (error as Error).message); }
-            try { await writeFile(temporary, JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' }); await rename(temporary, target); }
-            finally { await unlink(temporary).catch(() => undefined); }
-            json(200, { path: relative(root, target).split(sep).join('/') });
+          if (action === 'lip-sync' || action === 'expressions') {
+            const saved = await saveManifest(path, name, raw => {
+              const manifest = { ...raw };
+              try {
+                if (action === 'lip-sync') manifest.lipSync = parseManifest({ ...raw, lipSync: body }).lipSync;
+                else {
+                  const expressions = parseCustomExpressions(Array.isArray(body) ? body : body?.customExpressions);
+                  if (expressions.length) manifest.customExpressions = expressions;
+                  else delete manifest.customExpressions;
+                }
+              } catch (error) { throw new HttpError(400, (error as Error).message); }
+              return manifest;
+            });
+            json(200, { path: saved });
           }
           else if (action === 'rig') { await saveRig(path, body); json(200, { path: relative(root, resolve(path, 'rig.json')).split(sep).join('/') }); }
           else {
+            let files: ReturnType<typeof decodeVariants> = [];
+            if (action === 'import-variants') {
+              const allowedNames = await allowedVariants(path);
+              try { files = decodeVariants(body, allowedNames); }
+              catch (error) { throw new HttpError(400, (error as Error).message); }
+            }
             if (action === 'rebuild' || action === 'variant-requests') await saveRig(path, body?.rig);
-            const result = await projectJob(root, path, action === 'rebuild' ? 'build-layers' : action === 'variant-requests' ? 'variant-requests' : 'build-sprites', files, runner);
+            const args = action === 'variant-requests' && body.extended === true ? ['--extended'] : undefined;
+            const result = await projectJob(root, path, action === 'rebuild' ? 'build-layers' : action === 'variant-requests' ? 'variant-requests' : 'build-sprites', files, runner, args);
             json(200, { ...result, ...(action === 'variant-requests' ? { requests: await requests(path, name) } : {}) });
           }
         } finally { saving.delete(path); }
@@ -346,7 +379,9 @@ export function localProjectMiddleware(root: string, reveal = revealFolder, runn
       }
       if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed.');
       const fileName = tail.join('/');
-      if (!(['avatar.json', 'rig.json', 'rig.draft.json', 'source.png'].includes(fileName) || ['built', 'variants'].includes(tail[0]) || (tail.length === 3 && tail[0] === 'variant-requests' && VARIANTS.includes(tail[1] as typeof VARIANTS[number]) && tail[2] === 'mask.png'))) throw new HttpError(404, 'File not available.');
+      const requestMask = tail.length === 3 && tail[0] === 'variant-requests' && tail[2] === 'mask.png';
+      const projectFile = ['avatar.json', 'rig.json', 'rig.draft.json', 'source.png'].includes(fileName) || ['built', 'variants'].includes(tail[0]);
+      if (!projectFile && !(requestMask && (await allowedVariants(path)).has(tail[1]))) throw new HttpError(404, 'File not available.');
       const mime: Record<string, string> = { '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
       const contentType = mime[extname(fileName)];
       if (!contentType) throw new HttpError(404, 'File not available.');

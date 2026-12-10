@@ -1,4 +1,4 @@
-import { createMeshAvatar, createVowelDetector, LIVE_EXPRESSIONS, type LightingSettings, type LipSyncSettings, type LiveExpression, type MeshAvatar, type Rig } from 'mesh-avatar';
+import { createMeshAvatar, createVowelDetector, type CustomExpression, type LightingSettings, type LipSyncSettings, type MeshAvatar, type Rig } from 'mesh-avatar';
 import { rmsLevel } from '../live/tracking';
 import { openSampleAvatar } from './project';
 
@@ -10,6 +10,7 @@ export type RenderOptions = {
   lighting: LightingSettings;
   shownOverlays: string[];
   lipSync?: LipSyncSettings;
+  customExpressions?: CustomExpression[];
   parameters: Record<string, number>;
   height: number;
   background: string | null;
@@ -140,7 +141,7 @@ export function buildStoredZip(entries: ReadonlyArray<{ name: string; bytes: Uin
 async function renderMedia<T>(options: RenderOptions, signal: AbortSignal, render: (
   avatar: MeshAvatar, output: HTMLCanvasElement, composite: () => void,
 ) => Promise<T>): Promise<T> {
-  const { rig, lighting, shownOverlays, lipSync, parameters, background } = options;
+  const { rig, lighting, shownOverlays, lipSync, customExpressions, parameters, background } = options;
   const assets = options.assets ?? (await openSampleAvatar()).assets;
   signal.throwIfAborted();
   const { width, height } = exportDimensions(rig, options.height);
@@ -161,7 +162,7 @@ async function renderMedia<T>(options: RenderOptions, signal: AbortSignal, rende
   if (!gl) throw new Error('WebGL2 is unavailable.');
   let avatar: MeshAvatar | undefined;
   try {
-    avatar = await createMeshAvatar(surface, { rig, assets, lipSync, manual: true });
+    avatar = await createMeshAvatar(surface, { rig, assets, lipSync, customExpressions, manual: true });
     signal.throwIfAborted();
     avatar.setAutoIdle(false);
     avatar.setAutoMotion(false);
@@ -189,7 +190,7 @@ function pngBlob(output: HTMLCanvasElement): Promise<Blob> {
   }, 'image/png'));
 }
 
-export function exportPng(options: RenderOptions, expression: LiveExpression, signal: AbortSignal) {
+export function exportPng(options: RenderOptions, expression: string, signal: AbortSignal) {
   return renderMedia(options, signal, async (avatar, output, composite) => {
     avatar.setExpression(expression);
     avatar.advance(1);
@@ -203,15 +204,15 @@ export function exportPng(options: RenderOptions, expression: LiveExpression, si
 export function exportExpressions(options: RenderOptions, signal: AbortSignal, progress: Progress) {
   return renderMedia(options, signal, async (avatar, output, composite) => {
     const entries: { name: string; bytes: Uint8Array }[] = [];
-    for (const expression of LIVE_EXPRESSIONS) {
+    for (const { id } of avatar.expressions) {
       signal.throwIfAborted();
-      avatar.setExpression(expression);
+      avatar.setExpression(id);
       avatar.advance(1);
       composite();
       const png = await pngBlob(output);
-      entries.push({ name: `${expression}.png`, bytes: new Uint8Array(await png.arrayBuffer()) });
+      entries.push({ name: `${id}.png`, bytes: new Uint8Array(await png.arrayBuffer()) });
       signal.throwIfAborted();
-      progress(entries.length, LIVE_EXPRESSIONS.length);
+      progress(entries.length, avatar.expressions.length);
     }
     return new Blob([buildStoredZip(entries)], { type: 'application/zip' });
   });
@@ -340,7 +341,7 @@ async function recordCanvas(avatar: MeshAvatar, output: HTMLCanvasElement, paint
   }
 }
 
-export async function exportWebm(options: RenderOptions, expression: LiveExpression, source: VideoSource, fps: number,
+export async function exportWebm(options: RenderOptions, expression: string, source: VideoSource, fps: number,
   signal: AbortSignal, progress: Progress) {
   signal.throwIfAborted();
   const mimeType = videoMimeType({ withAudio: source.mode === 'audio', transparent: options.background === null });

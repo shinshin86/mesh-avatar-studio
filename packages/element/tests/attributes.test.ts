@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { frameSeconds, parseEmotion, parseExpression, parseFit, parseOverlays, ReadySignal } from '../src/attributes';
+import { frameSeconds, parseEmotion, parseExpression, resolveExpression, parseFit, parseOverlays, ReadySignal } from '../src/attributes';
 
 describe('attribute parsing', () => {
   it('reads expressions, treating a missing attribute as neutral', () => {
@@ -71,4 +71,13 @@ describe('ReadySignal', () => {
     process.off('unhandledRejection', listener);
     expect(unhandled).toEqual([]);
   });
+});
+
+
+it('a loaded avatar resolves its custom expression IDs without changing built-in parsing', () => {
+  const expressions = [{ id: 'sparkle', label: 'Sparkle', custom: true }];
+  expect(parseExpression('sparkle')).toBeUndefined();
+  expect(resolveExpression('sparkle', expressions)).toBe('sparkle');
+  expect(resolveExpression('unknown', expressions)).toBeUndefined();
+  expect(resolveExpression('smile', expressions)).toBe('smile');
 });

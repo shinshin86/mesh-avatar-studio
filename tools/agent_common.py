@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -117,6 +118,47 @@ MOUTH_VARIANTS = ("mouth_a", "mouth_a_half", "mouth_i", "mouth_o")
 # Closed mouths drawn for an expression, shown while the avatar is not speaking.
 EXPRESSION_MOUTH_VARIANTS = ("mouth_angry", "mouth_sad")
 ALL_MOUTH_VARIANTS = (*MOUTH_VARIANTS, *EXPRESSION_MOUTH_VARIANTS)
+
+
+EXTENDED_EYE_VARIANTS = ("eyes_angry", "eyes_half_lidded", "eyes_shy")
+EXTENDED_MOUTH_VARIANTS = ("mouth_smile", "mouth_shy", "mouth_half_lidded", "mouth_e", "mouth_u")
+CUSTOM_EYE_RE = re.compile(r"^eyes_[A-Za-z0-9_-]{1,58}$")
+CUSTOM_MOUTH_RE = re.compile(r"^mouth_[A-Za-z0-9_-]{1,58}$")
+CUSTOM_EXPRESSION_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
+
+
+def is_eye_variant(name):
+    return isinstance(name, str) and CUSTOM_EYE_RE.fullmatch(name) is not None
+
+
+def is_mouth_variant(name):
+    return isinstance(name, str) and CUSTOM_MOUTH_RE.fullmatch(name) is not None
+
+
+def custom_variants_from_manifest(project):
+    path = project / "avatar.json"
+    if not path.is_file():
+        return {}
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    expressions = manifest.get("customExpressions", []) if isinstance(manifest, dict) else []
+    if not isinstance(expressions, list) or len(expressions) > 64:
+        raise ValueError("avatar.json.customExpressions: expected up to 64 expressions")
+    variants = {}
+    for expression in expressions:
+        if not isinstance(expression, dict):
+            continue
+        name = expression.get("name")
+        if not isinstance(name, str) or not CUSTOM_EXPRESSION_RE.fullmatch(name):
+            continue
+        label = expression.get("label")
+        label = " ".join(label.split()) if isinstance(label, str) else ""
+        description = label if 0 < len(label) <= 64 else name
+        eyes, mouth = expression.get("eyes"), expression.get("mouth")
+        if is_eye_variant(eyes):
+            variants.setdefault(eyes, (description, expression.get("blink") is not False))
+        if is_mouth_variant(mouth):
+            variants.setdefault(mouth, (description, True))
+    return variants
 
 
 def edit_masks(rig, size):

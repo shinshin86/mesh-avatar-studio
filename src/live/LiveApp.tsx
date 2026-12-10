@@ -1,5 +1,5 @@
 import { LightingControls, LightHandle, lightingText } from '../lighting/Controls';
-import { colorHex, LIVE_EXPRESSIONS, type LiveExpression, type MeshAvatar, type VoiceVowel } from 'mesh-avatar';
+import { colorHex, LIVE_EXPRESSIONS, type AvatarExpressionInfo, type MeshAvatar, type VoiceVowel } from 'mesh-avatar';
 import { loadLighting, saveLighting } from '../lighting/storage';
 import { loadLightingPresets, sameLighting, saveLightingPresets } from '../lighting/presets';
 import { useEffect, useRef, useState } from 'react';
@@ -10,6 +10,7 @@ import { FacePose, type TrackingOptions } from './tracking';
 import { CameraCapture, MicrophoneCapture, type CameraState, type MicState, type BackgroundTracking } from './media';
 import { liveText } from './i18n';
 import { MicrophoneControls } from './MicrophoneControls';
+import { ExpressionButtons, expressionLabel } from './ExpressionButtons';
 import { Icon } from '../editor/Icon';
 import { createLiveSender, randomSender, sendLiveExpression, receiveExpression, receiveLightingPreset, sendLighting, sendOverlays, watchDuplicateLivePages } from './relay';
 import { EXPRESSION_TOKEN_PATH, LIGHTING_PRESET_PATH } from './expression-protocol';
@@ -25,7 +26,10 @@ export function LiveApp() {
   const [presets, setPresets] = useState(() => loadLightingPresets(settings.project));
   const presetsRef = useRef(presets); presetsRef.current = presets;
   const [duplicatePage, setDuplicatePage] = useState(false);
-  const [expression, setExpression] = useState<LiveExpression>('neutral');
+  const [expressions, setExpressions] = useState<ReadonlyArray<AvatarExpressionInfo>>();
+  const [requestedExpression, setExpression] = useState('neutral');
+  const expression = expressions?.some(item => item.id === requestedExpression)
+    || (LIVE_EXPRESSIONS as readonly string[]).includes(requestedExpression) ? requestedExpression : 'neutral';
   const [sender] = useState(randomSender);
   const expressionRef = useRef(expression); expressionRef.current = expression;
   const [remote, setRemote] = useState<{ url: string; token: string } | null>(null), [remoteCopied, setRemoteCopied] = useState<'url' | 'token' | null>(null);
@@ -80,7 +84,7 @@ export function LiveApp() {
       if (controls.current.detectVowels && controls.current.micState === 'micOn') setDetectedVowel(avatar.getVoiceVowel());
       // An expression alone also drives the stream view, including its fade back to neutral.
       if (controls.current.cameraState === 'running' || controls.current.micState === 'micOn' || avatar.getExpression().active) send(avatar.getParameters(), now);
-    }).then(value => { if (cancelled) value.destroy(); else { view = value; avatarRef.current = value.avatar; value.avatar.setLighting(lightRef.current); value.avatar.setExpression(expressionRef.current); value.avatar.setOverlays(overlaysRef.current); setAvailableOverlays(value.overlays); supportRef.current = value.support; setSupport(value.support); setViewState('ready'); } }).catch(() => { if (!cancelled) setViewState('projectError'); });
+    }).then(value => { if (cancelled) value.destroy(); else { view = value; avatarRef.current = value.avatar; value.avatar.setLighting(lightRef.current); value.avatar.setExpression(expressionRef.current); value.avatar.setOverlays(overlaysRef.current); setAvailableOverlays(value.overlays); setExpressions(value.avatar.expressions); supportRef.current = value.support; setSupport(value.support); setViewState('ready'); } }).catch(() => { if (!cancelled) setViewState('projectError'); });
     return () => { cancelled = true; clock.terminate(); view?.destroy(); avatarRef.current = null; };
   }, [settings.project, settings.fit, sender]);
   useEffect(() => {
@@ -118,7 +122,9 @@ export function LiveApp() {
     return () => clearInterval(timer);
   }, [expression, settings.project, sender]);
   useEffect(() => watchDuplicateLivePages(settings.project, setDuplicatePage), [settings.project]);
-  useEffect(() => receiveExpression(settings.project, setExpression), [settings.project]);
+  useEffect(() => receiveExpression(settings.project, name => {
+    if (!avatarRef.current || avatarRef.current.expressions.some(item => item.id === name)) setExpression(name);
+  }), [settings.project]);
   // Empty slots are ignored, so a shortcut for an unsaved preset changes nothing.
   const applyPreset = (preset: number) => { const value = presetsRef.current[preset - 1]; if (value) changeLighting({ ...value }); };
   const savePreset = (index: number) => {
@@ -201,10 +207,10 @@ export function LiveApp() {
         {copyState && <p role="status">{t[copyState]}</p>}<input className="obs-url" aria-label={t.obs} readOnly value={url} onFocus={event => event.target.select()} /><small>{t.obsHelp}</small>
       </section>
       <details className="live-expression" data-testid="expression-section">
-        <summary><Icon name="face" />{t.expression}{expression !== 'neutral' && <span className="expression-on">{t[expression]}</span>}</summary>
-        <div className="live-expression-body"><div className="expression-buttons" role="group" aria-label={t.expression}>
-          {LIVE_EXPRESSIONS.map((name, i) => <button key={name} type="button" aria-pressed={expression === name} aria-keyshortcuts={String(i + 1)} onClick={() => setExpression(name)}><kbd>{i + 1}</kbd>{t[name]}</button>)}
-        </div><small>{t.expressionHint}</small>
+        <summary><Icon name="face" />{t.expression}{expression !== 'neutral' && <span className="expression-on">{expressionLabel(expression, expressions, t)}</span>}</summary>
+        <div className="live-expression-body">
+          <ExpressionButtons expressions={expressions} labels={t} title={t.expression} selected={expression} onSelect={setExpression} />
+          <small>{t.expressionHint}</small>
         <h3>{t.remoteTitle}</h3><p className="remote-help">{t.remoteHelp}</p>
         {remote ? <>
           <label>{t.remoteUrl}<span className="remote-field"><input readOnly value={remote.url} onFocus={event => event.target.select()} /><button type="button" onClick={() => copyRemote('url', remote.url)}>{remoteCopied === 'url' ? t.copiedShort : t.copy}</button></span></label>

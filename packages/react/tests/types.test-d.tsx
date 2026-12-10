@@ -1,6 +1,6 @@
 import { createRef } from 'react';
 import { MeshAvatar, type InteractDetail, type MeshAvatarElement, type MeshAvatarInstance, type MeshAvatarProps } from '../src/index';
-import type { AudioLipSyncHandle, AudioLipSyncOptions, AudioLipSyncSource, VoiceVowel } from '../src/index';
+import type { AvatarExpressionInfo, CustomExpression, CustomExpressionParameters, AudioLipSyncHandle, AudioLipSyncOptions, AudioLipSyncSource, VoiceVowel } from '../src/index';
 
 const ref = createRef<MeshAvatarElement>();
 const props: MeshAvatarProps = { source: new Uint8Array(), expression: 'smile', emotion: 'happy', fit: 'cover', overlays: ['glasses'] };
@@ -22,8 +22,15 @@ export function connect(source: AudioLipSyncSource, options?: AudioLipSyncOption
   ref.current?.setVoiceVowel(null);
   return ref.current?.connectAudio(source, options);
 }
-// @ts-expect-error Unsupported expressions are rejected.
-export const invalidExpression = <MeshAvatar expression="invalid" />;
+const parameters: CustomExpressionParameters = { eyeOpen: 0.65 };
+const custom: CustomExpression = { name: 'sparkle', eyes: 'eyes_sparkle', blink: false, parameters };
+export const customExpression = <MeshAvatar expression={custom.name} onLoad={avatar => {
+  const expressions: ReadonlyArray<AvatarExpressionInfo> = avatar.expressions;
+  const match = expressions.find(entry => entry.id === custom.name);
+  if (match) avatar.setExpression(match.id);
+}} />;
+// @ts-expect-error Expression IDs are strings.
+export const invalidExpression = <MeshAvatar expression={42} />;
 // @ts-expect-error The ref exposes the element, not a canvas.
 export const invalidRef = <MeshAvatar ref={createRef<HTMLCanvasElement>()} />;
 // @ts-expect-error Overlay names are a list.

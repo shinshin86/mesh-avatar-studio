@@ -173,7 +173,7 @@ The expression eyes (`eyes_sad`, `eyes_surprise`) and closed mouths (`mouth_angr
 `mouth_sad`) are optional; create them only when the person asks for them. The eyes use the
 eye mask, which leaves the eyebrows out: the rig already moves the brows for each expression,
 and a drawn brow would show twice. The mouths use the mouth mask and stay closed. The angry
-and half-lidded expressions use `eyes_half`, so they need no separate eye drawing.
+and half-lidded expressions use `eyes_half` when their optional eye drawings are missing.
 
 Ask the person before generating: image generation sends `source.png` and a mask to the
 generator. If they decline, stop here; the avatar still works without variants.
@@ -201,6 +201,17 @@ uv run tools/build-sprites.py projects/<name>
 ```
 It cuts accepted variants into `built/sprites/`. Render the poses again (Step 5); the
 `angry`, `sad` and `surprise` frames show the expression eyes and mouths.
+
+### Optional extended variants and custom expressions
+
+Use `uv run tools/variant-requests.py projects/<name> --extended` when the person wants the
+additional built-in eye and mouth drawings or the E and U vowels. Define named expressions in
+`avatar.json.customExpressions` or in Studio's **Custom expressions (optional)**
+section. The request tool includes every declared custom eye or mouth, with the expression's
+label and blink setting in the prompt. For example, use `eyes_sparkle.png` and
+`mouth_sparkle.png` in `variants/` for an expression named `sparkle`. Run
+`build-sprites.py` after placing the full-size PNGs. Check each custom expression in Studio,
+including blinking and the switch to vowel drawings. [Format details](format.md#custom-expressions).
 
 ## Optional — Garments
 
