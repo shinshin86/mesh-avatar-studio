@@ -1,5 +1,12 @@
 # mesh-avatar
 
+## 0.10.0
+
+### Minor Changes
+
+- a634de6: Connect a media element, stream, or audio node to lip sync. Local vowel detection holds mouth shapes through brief noise and follows sustained changes in connected speech. Apps can read the active vowel or drive the avatar with loudness alone.
+- 8633bbc: Add optional drawn variants for built-in expressions and the E and U vowels. Avatars can define up to 64 custom expressions with drawings, blink behavior, face parameters and linked overlays. Read the available expressions from `avatar.expressions` and switch by ID from the runtime, custom element or React wrapper.
+
 ## 0.9.0
 
 ### Minor Changes
