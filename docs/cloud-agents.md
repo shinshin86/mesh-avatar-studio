@@ -15,7 +15,7 @@ As of November 2026:
 | Agent | Create | Show |
 |---|---|---|
 | Dot (OpenAI) | Verified | Verified. Hosted on Sites for the owner only and opened from a phone. Microphone lip sync also worked. |
-| Muse (Meta) | Users report success; not checked by the maintainer | Users report running it inside a Space; not checked by the maintainer. |
+| Muse (Meta) | Verified | Verified. Runs inside a Space. |
 | Grok Bot (xAI) | Verified, including expression switching on the agent's computer | No working method found. Pages cannot run scripts, and attempts to expose a server on the computer through a tunnel failed. Receive the `.mavatar` file and open it in the Player. |
 
 “Verified” means the maintainer tried it. Service features change; these results describe
