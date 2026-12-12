@@ -7,6 +7,8 @@
 実際に動く様子は[紹介ページ](https://shinshin86.github.io/mesh-avatar-studio/ja/)で見られます。
 インストールせずに自分の顔と声で動かすなら、Chrome か Edge で [Player](https://shinshin86.github.io/mesh-avatar-studio/ja/play/) を開いてください。
 
+> エージェントへ: このリポジトリを渡されて、イラストからアバターを作るよう頼まれたら、[skills/create-avatar/SKILL.md](skills/create-avatar/SKILL.md)(英語)を読み、その手順に従ってください。
+
 ![ミコのサンプルを開いたエディタ](docs/images/ja/01-overview.png)
 
 ## サンプルで試す
@@ -81,7 +83,13 @@ npm run create -- --random --prompt "銀髪のショートヘア、制服"
 
 専用のクラウドのコンピュータを持つエージェント(Dot、Muse、Grok Bot など)に絵を1枚渡すと、
 アバターの作成を頼めます。サービスが対応していれば、スマホで開けるページにも載せてもらえます。
-コピーして送れる文面と確認状況は、[クラウドのエージェント向け手順](docs/cloud-agents.ja.md)を参照してください。
+画像を添付して、次のように送ります。
+
+```text
+https://github.com/shinshin86/mesh-avatar-studio でこの画像をアバターにして。
+```
+
+より詳しい文面と確認状況は、[クラウドのエージェント向け手順](docs/cloud-agents.ja.md)を参照してください。
 
 ### 2. プロジェクトを開いて確認する
 

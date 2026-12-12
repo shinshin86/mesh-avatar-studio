@@ -8,6 +8,8 @@
 不想安装任何东西、直接用自己的脸和声音驱动它，可以用 Chrome 或 Edge 打开
 [Player](https://shinshin86.github.io/mesh-avatar-studio/play/)。
 
+> 致 Agent：如果你收到本仓库并被要求用插画创建虚拟形象，请阅读 [skills/create-avatar/SKILL.md](skills/create-avatar/SKILL.md)（英文）并按其步骤操作。
+
 ![打开 Miko 示例的编辑器](docs/images/en/01-overview.png)
 
 ## 试用示例
@@ -80,7 +82,13 @@ npm run create -- --random --prompt "银色短发，校服"
 
 把一张插画发送给拥有自己云端电脑的 Agent（例如 Dot、Muse 或 Grok Bot），让它创建虚拟形象。
 如果服务支持，还能让它制作可从手机打开的展示页面。
-可复制的请求和确认情况见[云端 Agent 使用指南](docs/cloud-agents.zh.md)。
+附上图片并发送：
+
+```text
+请用 https://github.com/shinshin86/mesh-avatar-studio 把这张图片做成虚拟形象。
+```
+
+更详细的请求和确认情况见[云端 Agent 使用指南](docs/cloud-agents.zh.md)。
 
 ### 2. 打开项目并检查
 

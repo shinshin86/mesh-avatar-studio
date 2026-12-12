@@ -10,6 +10,9 @@ See it move on the [landing page](https://shinshin86.github.io/mesh-avatar-studi
 To move it with your own face and voice without installing anything, open the
 [Player](https://shinshin86.github.io/mesh-avatar-studio/play/) in Chrome or Edge.
 
+> For agents: if you were given this repository and asked to create an avatar from an illustration,
+> read [skills/create-avatar/SKILL.md](skills/create-avatar/SKILL.md) and follow it.
+
 ![The editor with the Miko sample](docs/images/en/01-overview.png)
 
 ## Try the sample
@@ -105,7 +108,13 @@ npm run create -- --random --prompt "silver short hair, school uniform"
 
 Send one illustration to an agent with its own cloud computer, such as Dot, Muse or Grok Bot,
 and ask it to create an avatar and, where supported, a page you can open on your phone.
-See [Create an avatar with a cloud agent](docs/cloud-agents.md) for a message to copy and what has been tried.
+Attach the image and send:
+
+```text
+Create an avatar from this image with https://github.com/shinshin86/mesh-avatar-studio
+```
+
+See [Create an avatar with a cloud agent](docs/cloud-agents.md) for a more detailed message and what has been tried.
 
 ### 2. Open the project and check it
 
