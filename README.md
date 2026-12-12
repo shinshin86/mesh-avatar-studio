@@ -71,6 +71,7 @@ Recommended setups:
 |---|---|
 | Claude Code | Claude Opus 5.5 |
 | Codex | GPT-6.1 Sol |
+| Antigravity | Gemini 4 Neon |
 
 #### One command with Codex
 
