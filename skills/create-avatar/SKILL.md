@@ -27,7 +27,8 @@ with a transparent background. Do not use another picture instead.
 
 ## 2. Set up
 
-Work in a folder that survives a restart of your computer. On Muse, use `/home/hatch`.
+Work in your home directory (`~`), or in another folder your service keeps when your computer
+restarts. Do not use `/tmp`.
 
 Look for an existing `mesh-avatar-studio` folder there first.
 
