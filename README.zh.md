@@ -51,6 +51,7 @@ npm run dev
 |---|---|
 | Claude Code | Claude Opus 5.5 |
 | Codex | GPT-6.1 Sol |
+| Antigravity | Gemini |
 
 #### 用 Codex 一条命令完成
 

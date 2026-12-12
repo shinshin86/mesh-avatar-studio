@@ -24,6 +24,7 @@ Reading pixel coordinates from images needs strong vision. These setups are know
 |---|---|
 | Claude Code | Claude Opus 5.5 |
 | Codex | GPT-6.1 Sol |
+| Antigravity | Gemini |
 
 Tell the person which model you are running as. If it is not listed above, or you do not know,
 say that the result may fall short, name the recommended setups, and ask whether to continue.

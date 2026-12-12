@@ -20,6 +20,7 @@ Node.js 22.17+、[uv](https://docs.astral.sh/uv/) で動かす Python 3.10+、Pl
 |---|---|
 | Claude Code | Claude Opus 5.5 |
 | Codex | GPT-6.1 Sol |
+| Antigravity | Gemini |
 
 自分がどのモデルで動いているかをユーザーに伝えてください。上の表にない場合や分からない場合は、仕上がりが基準に届かないかもしれないことを伝え、推奨する組み合わせを示したうえで、続けるかどうかを確認してください。
 

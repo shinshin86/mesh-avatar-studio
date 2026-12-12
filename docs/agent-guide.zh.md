@@ -20,6 +20,7 @@ Node.js 22.17+、配合 [uv](https://docs.astral.sh/uv/) 的 Python 3.10+，以�
 |---|---|
 | Claude Code | Claude Opus 5.5 |
 | Codex | GPT-6.1 Sol |
+| Antigravity | Gemini |
 
 告诉用户你当前运行的模型。如果它不在上表中，或者你不清楚型号，请说明结果可能不达标，并列出推荐配置，询问是否继续。
 
