@@ -23,8 +23,21 @@ what worked at the time.
 
 ## Message to send
 
-Attach one image and copy the message below. A front-facing PNG with the head and shoulders
+Attach one image and send the message below. A front-facing PNG with the head and shoulders
 visible and a transparent background works best.
+
+```text
+Create an avatar from this image with https://github.com/shinshin86/mesh-avatar-studio
+```
+
+The agent reads the steps from [the create-avatar skill](../skills/create-avatar/SKILL.md) in
+the repository. If it can generate images, it asks first whether it may send your illustration
+to image generation.
+
+### Detailed message
+
+If the agent does not find the steps by itself, send this message instead. It contains all of
+them.
 
 ```text
 Please create a 2D avatar for Mesh Avatar Studio from the one attached image.
