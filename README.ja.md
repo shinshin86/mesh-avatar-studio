@@ -51,7 +51,7 @@ npm run dev
 |---|---|
 | Claude Code | Claude Opus 5.5 |
 | Codex | GPT-6.1 Sol |
-| Antigravity | Gemini |
+| Antigravity | Gemini 4 Neon |
 
 #### Codex でコマンド1つで作る
 
