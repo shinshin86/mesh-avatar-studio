@@ -91,6 +91,23 @@ Emotion tags are `happy`, `sad`, `angry`, `surprised`, `relaxed` and `neutral` (
 
 For custom loading or tooling, the package also exports `createMeshAvatar`, `openAvatar`, `packAvatar`, `unpackAvatar`, `validateAvatarFiles`, `parseManifest`, `parseRig`, `validateRig` and lighting settings. See the [avatar format reference](https://github.com/shinshin86/mesh-avatar-studio/blob/main/docs/format.md) for archive contents, validation and compatibility rules.
 
+## Show part of the image
+
+By default the source image is laid out on the canvas with `fit`, `padTop` and `padSide`. To show a chosen part instead, pass a viewport: `scale` is canvas CSS pixels per source-image pixel, and `x`, `y` is the source-image point at the canvas's top-left corner. The device pixel ratio is applied for you.
+
+```js
+// Show the source image from (300, 100) at half size.
+const avatar = await loadMeshAvatar(canvas, '/avatars/character.mavatar', {
+  viewport: { scale: 0.5, x: 300, y: 100 },
+});
+
+// Change it later, for example when the page layout changes; null restores the configured fit and padding.
+avatar.setViewport({ scale: 1, x: 400, y: 150 });
+avatar.setViewport(null);
+```
+
+A new viewport is used from the next frame. `scale` must be a positive finite number and `x`, `y` finite numbers; other values throw. `createMeshAvatar` accepts the same `viewport` option.
+
 ## Mouth movement
 
 ### Connect an audio source

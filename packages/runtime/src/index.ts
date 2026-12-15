@@ -1,5 +1,5 @@
 export { createMeshAvatar, LIVE_EXPRESSIONS } from './engine';
-export type { MeshAvatar, MeshAvatarOptions, LiveExpression } from './engine';
+export type { MeshAvatar, MeshAvatarOptions, MeshAvatarViewport, LiveExpression } from './engine';
 export type { LipSyncSettings } from './engine/lip-sync';
 export { createVowelDetector } from './engine/vowel-detector';
 export type { VoiceVowel, VowelAnalysis, VowelDetector, VowelDetectorOptions } from './engine/vowel-detector';

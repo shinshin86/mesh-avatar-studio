@@ -11,6 +11,11 @@ import type { VoiceVowel } from './vowel-detector';
 export type LiveExpression = keyof typeof OVERLAY_EXPRESSIONS;
 export const LIVE_EXPRESSIONS = Object.keys(OVERLAY_EXPRESSIONS) as LiveExpression[];
 
+/**
+ * Part of the source image to show: `scale` is canvas CSS pixels per source-image pixel, and
+ * (`x`, `y`) is the source-image point at the canvas's top-left corner.
+ */
+export interface MeshAvatarViewport { scale: number; x: number; y: number }
 export interface MeshAvatarOptions {
   rig: Rig;
   assetsBase?: string;
@@ -19,6 +24,8 @@ export interface MeshAvatarOptions {
   padTop?: number;
   padSide?: number;
   fit?: 'contain' | 'cover';
+  /** Show this part of the source image instead of the `fit`, `padTop` and `padSide` layout. */
+  viewport?: MeshAvatarViewport | null;
   preserveMouthForm?: boolean;
   lipSync?: LipSyncSettings;
   /** Optional per-expression settings for live expressions, such as `{ surprise: { mouthOpen: 0.45 } }`. */
@@ -29,6 +36,8 @@ export interface MeshAvatar {
   readonly expressions: ReadonlyArray<AvatarExpressionInfo>;
   readonly motions: { id: string; label: string; idle: boolean }[];
   setLighting(settings: Partial<LightingSettings>): void;
+  /** Change the shown part of the source image from the next frame; null restores the configured `fit`, `padTop` and `padSide` layout. */
+  setViewport(viewport: MeshAvatarViewport | null): void;
   getLightingStats(): { normalMs: number; computedLayers: number; cachedLayers: number };
   /** Optional per-parameter weights multiply weight and blend against underlying motion; null clears them. */
   setParameters(parameters: Record<string, number>, weight?: number, weights?: Record<string, number> | null): void;
