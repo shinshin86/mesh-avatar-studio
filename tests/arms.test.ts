@@ -157,3 +157,34 @@ test('idle arms follow the torso with lag, consume no RNG, preserve legacy track
   expect(m.armFollow).toBeCloseTo(target, 4);
   expect(Number.isFinite(m.update(1).armSwingL)).toBe(true);
 });
+
+test('the arm frame is rebuilt whenever one of its inputs changes, and reused while none does', () => {
+  const rig = rigWithArms();
+  rig.legs = { pelvis: [627, 900], band: [700, 940], shift: 12, tilt: 0.04, bend: 4,
+    left: { hip: [570, 930], knee: [560, 1080], ankle: [550, 1210] },
+    right: { hip: [680, 930], knee: [690, 1080], ankle: [700, 1210] }, split: [[627, 950], [627, 1250]] };
+  const points: [number, number][] = [];
+  for (let y = 620; y <= 1060; y += 23) for (let x = 120; x <= 1140; x += 23) points.push([x, y]);
+  const run = (engine: ReturnType<typeof createRig>, P: Record<string, number>) =>
+    points.map(([x, y]) => [...engine.deformBase(x, y, engine.baseWeights(x, y, 0), P, phys, [0, 0])]);
+  const P0 = { ...defaults, angleX: 5, angleY: -3, angleZ: 2, bodyAngleX: 1, bodyAngleZ: -2, breath: 0.2,
+    armSwingL: 0.1, armSwingR: -0.2, elbowBendL: 0.3, elbowBendR: 0.1 };
+  // Each parameter the arm frame depends on: a rig that has just drawn P0 must match a new rig for the changed pose.
+  const reused = createRig(rig);
+  for (const change of [{ angleX: -20 }, { angleY: 10 }, { angleZ: 8 }, { bodyAngleX: 6 }, { bodyAngleZ: -7 }, { breath: 0.9 },
+    { armSwingL: 0.8 }, { armSwingR: -0.6 }, { elbowBendL: 0.7 }, { elbowBendR: 0.9 }]) {
+    const P = { ...P0, ...change };
+    run(reused, P0);
+    expect(run(reused, P), JSON.stringify(change)).toEqual(run(createRig(rig), P));
+    expect(run(reused, P0), JSON.stringify(change)).toEqual(run(createRig(rig), P0));
+  }
+  // The planted-leg frame: only weightShift changes between frames, so the parameters above stay the same.
+  const moving = createRig(rig), history: Record<string, number>[] = [];
+  for (let f = 0; f < 30; f++) {
+    const P = { ...P0, weightShift: f / 30 };
+    history.push(P); moving.stepBody(P, 1 / 60);
+    const fresh = createRig(rig);
+    for (const H of history) fresh.stepBody(H, 1 / 60);
+    expect(run(moving, P), `frame ${f}`).toEqual(run(fresh, P));
+  }
+});

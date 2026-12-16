@@ -224,6 +224,28 @@ export function createRig(rig) {
 
   let armKey, armFrame;
 
+  // Rebuild the arm frame only when one of its inputs changed. The inputs and the rebuild rule are the
+  // same as before; when nothing changed this returns without allocating a key array per vertex.
+  function updateArmFrame(P) {
+    const legFrame = LEGS?.frame(P);
+    if (armKey && armKey[0] === P.angleX && armKey[1] === P.angleY && armKey[2] === P.angleZ
+      && armKey[3] === P.bodyAngleX && armKey[4] === P.bodyAngleZ && armKey[5] === P.breath
+      && armKey[6] === P.armSwingL && armKey[7] === P.armSwingR && armKey[8] === P.elbowBendL
+      && armKey[9] === P.elbowBendR && armKey[10] === legFrame) return;
+    armKey = [P.angleX, P.angleY, P.angleZ, P.bodyAngleX, P.bodyAngleZ, P.breath,
+      P.armSwingL, P.armSwingR, P.elbowBendL, P.elbowBendR, legFrame];
+    armFrame = ARMS.frame(P, point => {
+      // Start q as an array that already holds doubles, like the per-vertex point. Passing an
+      // integer-only array to applyHead/applyBody made them polymorphic, which slowed down the
+      // per-vertex calls as well.
+      const q = [0.5, 0.5], a = baseWeights(point[0], point[1], 0);
+      q[0] = point[0]; q[1] = point[1];
+      applyHead(q, a.head, P, a.turn);
+      applyBody(q, point[1], P, a.chest, a.breath, a.shoulder, a.legs);
+      return q;
+    });
+  }
+
   // Base layer: hair and face-part offsets are added in rest space, then head, then body.
   function deformBase(x, y, w, P, phys, out) {
     const p = out;
@@ -256,17 +278,7 @@ export function createRig(rig) {
     applyHead(p, w.head, P, w.turn);
     applyBody(p, y, P, w.chest, w.breath, w.shoulder, w.legs);
     if (ARMS && w.arms.some(a => a.arm > 0)) {
-      const key = [P.angleX, P.angleY, P.angleZ, P.bodyAngleX, P.bodyAngleZ, P.breath,
-        P.armSwingL, P.armSwingR, P.elbowBendL, P.elbowBendR, LEGS?.frame(P)];
-      if (!armKey || key.some((v, i) => v !== armKey[i])) {
-        armKey = key;
-        armFrame = ARMS.frame(P, point => {
-          const q = [...point], a = baseWeights(...point, 0);
-          applyHead(q, a.head, P, a.turn);
-          applyBody(q, point[1], P, a.chest, a.breath, a.shoulder, a.legs);
-          return q;
-        });
-      }
+      updateArmFrame(P);
       ARMS.apply(p, x, y, w.arms, P, armFrame);
     }
     return p;
