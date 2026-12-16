@@ -2,6 +2,7 @@ import { layerNormals } from '../lighting/normals';
 import { DEFAULT_LIGHTING, parseLighting } from '../lighting/settings';
 import { TERMINATOR, DETAIL_SCALE, SHADOW_SATURATION, MAX_IRRADIANCE, headRotation } from '../lighting/shading';
 import { DropShadow } from '../lighting/shadow';
+import { parseViewport, viewTransform } from './view.js';
 
 /** @param {ReturnType<import('./rig.js').createRig>} engine
  * @param {import('../rig/types').Rig} rig */
@@ -274,9 +275,15 @@ export function createRenderer(engine, rig) {
   class Renderer {
     // padTop / padSide: margin around the image, as a share of its height / width. A negative
     // padTop pushes the top of the image above the canvas (hides a cut-off top edge).
-    constructor(canvas, { padTop = 0, padSide = 0, fit = 'contain' } = {}) {
+    // viewport: { scale, x, y } shows that part of the source image instead (see view.js).
+    /**
+     * @param {HTMLCanvasElement} canvas
+     * @param {{ padTop?: number, padSide?: number, fit?: 'contain' | 'cover', viewport?: import('./view.js').Viewport | null }} [options]
+     */
+    constructor(canvas, { padTop = 0, padSide = 0, fit = 'contain', viewport = null } = {}) {
       this.pad = { top: padTop, side: padSide };
       this.fit = fit;
+      this.viewport = parseViewport(viewport);
       const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: true, alpha: true, preserveDrawingBuffer: true });
       if (!gl) throw new Error('WebGL2 is not available');
       this.gl = gl; this.canvas = canvas;
@@ -382,13 +389,14 @@ export function createRenderer(engine, rig) {
       const c = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-      // Contain anchors the cut-off body to the bottom; cover crops around the image center.
-      const s = (this.fit === 'cover' ? Math.max : Math.min)(w / (IMG.w * (1 + 2 * this.pad.side)), h / (IMG.h * (1 + this.pad.top)));
-      const ox = (w - IMG.w * s) / 2, oy = (h - IMG.h * s) / (this.fit === 'cover' ? 2 : 1);
+      const { s, ox, oy } = viewTransform(w, h, c.clientWidth, IMG, this.pad, this.fit, this.viewport);
       this.scale = [2 * s / w, -2 * s / h];
       this.offset = [-1 + 2 * ox / w, 1 - 2 * oy / h];
       this.pxScale = s; this.pxOff = [ox, oy];
     }
+
+    // Takes effect from the next draw; null restores the configured fit and padding.
+    setViewport(viewport) { this.viewport = parseViewport(viewport); }
 
     draw(state) {
       const gl = this.gl;
