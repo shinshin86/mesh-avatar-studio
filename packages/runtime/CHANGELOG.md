@@ -1,5 +1,15 @@
 # mesh-avatar
 
+## 0.11.0
+
+### Minor Changes
+
+- 10596a8: Add an optional `viewport: { scale, x, y }` to `createMeshAvatar` and `loadMeshAvatar`, and `avatar.setViewport(viewport | null)`. A viewport shows a chosen part of the source image: `scale` is canvas CSS pixels per source-image pixel and `(x, y)` is the source-image point at the canvas's top-left corner. Without a viewport, the `fit`, `padTop` and `padSide` layout is unchanged.
+
+### Patch Changes
+
+- 4e52951: Speed up avatars with optional arms: the arm frame is now checked against its inputs without allocating an array for every base vertex, and the shoulder and elbow points are built as arrays of doubles, so the per-vertex head and body transforms stay fast. The deformation is unchanged.
+
 ## 0.10.0
 
 ### Minor Changes

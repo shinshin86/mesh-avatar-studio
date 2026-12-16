@@ -1,5 +1,13 @@
 # mesh-avatar-element
 
+## 0.6.1
+
+### Patch Changes
+
+- Updated dependencies [4e52951]
+- Updated dependencies [10596a8]
+  - mesh-avatar@0.11.0
+
 ## 0.6.0
 
 ### Minor Changes
