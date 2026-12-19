@@ -28,6 +28,8 @@ pub struct Manifest {
     #[serde(rename = "lipSync")]
     pub lip_sync: Option<Value>,
     pub expressions: Option<Value>,
+    #[serde(rename = "customExpressions", skip_serializing_if = "Option::is_none")]
+    pub custom_expressions: Option<Vec<crate::engine::expression::CustomExpression>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -45,7 +47,21 @@ impl Manifest {
         if let Some(settings) = raw.get("expressions") {
             crate::engine::expression::ExpressionSettings::parse(settings)?;
         }
+        if let Some(entries) = raw.get("customExpressions") {
+            ensure!(
+                entries.is_array()
+                    && entries.as_array().unwrap().iter().all(|x| [
+                        "label", "eyes", "mouth", "blink"
+                    ]
+                    .iter()
+                    .all(|k| !x.get(k).is_some_and(Value::is_null))),
+                "invalid customExpressions"
+            )
+        }
         let m: Self = serde_json::from_value(raw).context("avatar.json: invalid manifest JSON")?;
+        crate::engine::expression::validate_custom(
+            m.custom_expressions.as_deref().unwrap_or_default(),
+        )?;
         ensure!(
             m.format == "mesh-avatar" && m.version == 1,
             "avatar.json: unsupported format or version"
@@ -75,6 +91,7 @@ impl Manifest {
             studio: None,
             lip_sync: None,
             expressions: None,
+            custom_expressions: None,
         }
     }
 }

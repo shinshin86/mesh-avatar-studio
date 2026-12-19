@@ -5,6 +5,8 @@
 > **実験的な機能です。** ネイティブ版のランタイムは開発中で、クレートはcrates.ioに公開していません。
 > API、操作方法、ファイルの保存場所は予告なく変わることがあります。基準となる実装は `packages/runtime` の JavaScript 版です。
 
+Core は customExpressions、Avatar::expressions()、set_voice_vowel による5母音の指定に対応します。None で音量のみの口パクに戻ります。同じサイズの描画では読み戻し用の領域を再利用します。Linux CI では Mesa Lavapipe を使います。MESH_AVATAR_FORCE_FALLBACK=1 でソフトウェア描画を強制できます。
+
 Rust 版のランタイムは、JavaScript 版と同じ `.mavatar` ファイルとビルド済みプロジェクトフォルダを読み込みます。
 透明なデスクトップアバター、PNGレンダラー、Rust/C向けの組み込みAPIが入っています。デスクトップ版の主な対象は Metal を使う macOS です。
 
@@ -273,7 +275,16 @@ macOSでは `--metal` でChromiumのMetalバックエンドを選べ、`--dpr=2`
 
 オフスクリーンレンダラーは `--raw --frames 300 --fps 30 -o -` で連続フレームをエンコーダーへ直接渡せます。
 出力は `--size` で指定したサイズの straight RGBA8 で、ヘッダーは付きません。シミュレーションは60 Hzで進み、`--seconds` で開始時点までの時間を指定できます。
-受け取るエンコーダーのサイズとフレームレートを揃え、不透明な形式に書き出すときは背景色と合成してください。中間PNGの保存は不要です。`--raw` を省略すると、従来どおりPNGを1枚出力します。
+受け取るエンコーダーのサイズとフレームレートを揃え、不透明な形式に書き出すときは背景色と合成してください。中間PNGの保存は不要です。動画以外のファイル名では PNG が既定です。
+
+60 Hz のタイムライン、NDJSON によるリアルタイム操作、デスクトップで同じ [JSON コマンド](docs/control-protocol.md)を使えます。WAV は直接読み込めます。ほかの音声形式と WebM・MOV・MP4 の出力には FFmpeg が必要です。デスクトップは標準入力、Unix ソケット、認証付きループバック HTTP に対応します。[Python と curl の実行例](examples/desktop/README.md)を参照してください。
+
+```sh
+cargo build --release --manifest-path native/Cargo.toml
+python3 native/examples/video/generate_video.py --out /tmp/avatar-demo
+python3 native/examples/stream/realtime_demo.py
+python3 native/examples/desktop/control_desktop.py --control-stdin
+```
 
 ## 制限事項
 
@@ -281,6 +292,6 @@ macOSでは `--metal` でChromiumのMetalバックエンドを選べ、`--dpr=2`
   透明な描画面を使えない環境では、アプリは終了します。
 - メニューバー、ステータスバーのアイコン、Open Avatar ダイアログは macOS 専用です。実行ファイルには、アプリバンドルなしで「Mesh Avatar」という名前を埋め込んでいます。
   macOS がほかの場所で表示する名前は、起動のしかたによって変わることがあります。
-- マイク入力は現在macOS専用です。カメラトラッキング、システム音声の取り込み、音声再生、ライティングには対応していません。
+- マイク入力とデスクトップの音声再生は macOS 専用です。カメラトラッキング、システム音声の取り込み、ライティングには対応していません。
 - デスクトップ版は Cargo でビルドする実行ファイルで、インストーラー、署名済みアプリバンドル、グローバルショートカットはありません。
 - GPU のラスタライズとアンチエイリアスは Chromium とわずかに異なることがあります。ほぼ透明な画像の縁を調べるときは、プリマルチプライド済みの色で比較してください。

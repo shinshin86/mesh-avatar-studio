@@ -1,9 +1,11 @@
 mod geometry;
+mod ipc;
 mod loading;
 mod menu;
 mod menu_model;
 mod microphone;
 mod microphone_menu;
+mod playback;
 mod presentation;
 mod scaling;
 mod screens;
@@ -586,6 +588,7 @@ impl Scene {
 }
 
 enum UserEvent {
+    Control(Box<ipc::Request>),
     Menu(String),
     Picked(Option<PathBuf>),
     AlertClosed,
@@ -593,6 +596,7 @@ enum UserEvent {
     Microphone(microphone::Event),
 }
 struct App {
+    playback: Option<playback::Playback>,
     avatar: Option<Avatar>,
     scene: Option<Scene>,
     error: Option<anyhow::Error>,
@@ -609,6 +613,92 @@ struct App {
     mic_driving: bool,
 }
 impl App {
+    fn control(
+        &mut self,
+        v: &serde_json::Value,
+        audio: Option<mesh_avatar_media::Audio>,
+    ) -> Result<serde_json::Value> {
+        use serde_json::json;
+        let op = v["op"].as_str().context("missing op")?;
+        let scene = self.scene.as_mut().context("window not ready")?;
+        let a = &mut scene.avatar;
+        match op {
+            "getState" => {
+                return Ok(json!({
+                    "ok":true,
+                    "name":a.package().manifest.name,
+                    "path":self.current_path,
+                    "motions":a.motions().iter().map(|m|&m.id).collect::<Vec<_>>(),
+                    "expressions":a.expressions(),
+                    "overlays":a.overlay_names(),
+                    "expression":a.expression().0,
+                    "visible":scene.controls.visible,
+                    "clickThrough":scene.controls.click_through,
+                    "zoom":scene.scaling.zoom(),
+                    "position":scene.window.outer_position().ok().map(|p|[p.x,p.y]),
+                    "audioPlaying":self.playback.is_some(),
+                    "mouthOpen":a.lip_sync_state().open,
+                    "vowel":a.voice_vowel()
+                }))
+            }
+            "speakAudio" => {
+                let gain = v
+                    .get("gain")
+                    .map(|x| x.as_f64().context("expected gain"))
+                    .transpose()?
+                    .unwrap_or(1.);
+                self.playback = Some(playback::Playback::start(
+                    audio.context("missing audio")?,
+                    gain,
+                )?);
+                a.apply_command(&mesh_avatar_core::control::ControlCommand::StopLipSync)?;
+            }
+            "stopAudio" => {
+                self.playback = None;
+                a.apply_command(&mesh_avatar_core::control::ControlCommand::StopLipSync)?
+            }
+            "loadAvatar" => self
+                .loader
+                .request(v["path"].as_str().context("missing path")?.into())?,
+            "setWindow" => {
+                #[derive(serde::Deserialize)]
+                #[serde(rename_all = "camelCase", deny_unknown_fields)]
+                struct WindowUpdate {
+                    visible: Option<bool>,
+                    click_through: Option<bool>,
+                    zoom: Option<f64>,
+                    position: Option<[i32; 2]>,
+                }
+                let mut payload = v.clone();
+                payload
+                    .as_object_mut()
+                    .context("expected object")?
+                    .remove("op");
+                let u: WindowUpdate = serde_json::from_value(payload)?;
+                if let Some(z) = u.zoom {
+                    ensure!(z.is_finite() && z > 0., "invalid zoom")
+                }
+                if let Some(c) = u.click_through {
+                    scene
+                        .controls
+                        .set_click_through(c, |on| scene.window.set_cursor_hittest(!on))?
+                }
+                if let Some(z) = u.zoom {
+                    scene.scaling.set_zoom(z, scene.scale_bounds())
+                }
+                if let Some([x, y]) = u.position {
+                    scene.pending_position = Some(PhysicalPosition::new(x, y).into())
+                }
+                if let Some(show) = u.visible {
+                    scene.set_visible(show)
+                }
+            }
+            "quit" => {}
+            _ => a.apply_command(&serde_json::from_value(v.clone())?)?,
+        }
+        Ok(json!({"ok":true}))
+    }
+
     fn observe_settings(&mut self, now: Instant, include_pending: bool) {
         if let Some(placement) = self
             .scene
@@ -770,7 +860,14 @@ impl App {
                 Err(error) => self.load_error(&format!("{error:#}")),
             }
         }
-        let mic_active = self.microphone.state.enabled && !self.microphone.state.starting;
+        if let (Some(player), Some(scene)) = (&mut self.playback, &mut self.scene) {
+            if !player.update(&mut scene.avatar) {
+                self.playback = None
+            }
+        }
+        let mic_active = self.playback.is_none()
+            && self.microphone.state.enabled
+            && !self.microphone.state.starting;
         if let Some(scene) = &mut self.scene {
             if mic_active {
                 if !self.mic_driving {
@@ -779,7 +876,7 @@ impl App {
                 let (level, speaking) = self.microphone.level(Instant::now());
                 scene.avatar.set_speaking(speaking);
                 scene.avatar.set_voice_level(level);
-            } else if self.mic_driving {
+            } else if self.mic_driving && self.playback.is_none() {
                 scene.avatar.set_voice_level(0.0);
                 scene.avatar.set_speaking(false);
             }
@@ -912,8 +1009,23 @@ impl ApplicationHandler<UserEvent> for App {
             event_loop.exit();
         }
     }
-    fn user_event(&mut self, _: &ActiveEventLoop, event: UserEvent) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
+            UserEvent::Control(request) => {
+                let request = *request;
+                let result = catch_unwind(AssertUnwindSafe(|| {
+                    self.control(&request.command, request.audio)
+                }))
+                .unwrap_or_else(|_| Err(anyhow::anyhow!("control failed")));
+                let quit = request.command["op"] == "quit" && result.is_ok();
+                let _ =
+                    request.reply.send(result.unwrap_or_else(
+                        |e| serde_json::json!({"ok":false,"error":format!("{e:#}")}),
+                    ));
+                if quit {
+                    event_loop.exit()
+                }
+            }
             UserEvent::Menu(id) => {
                 if let Some(command) = self.menu.as_ref().and_then(|menu| menu.command(&id)) {
                     self.commands.push(command);
@@ -944,16 +1056,15 @@ impl ApplicationHandler<UserEvent> for App {
     }
 }
 fn run() -> Result<()> {
-    let mut args = env::args_os().skip(1);
-    let path = match args.next() {
-        Some(value) if value == "--help" || value == "-h" => {
-            println!("Usage: mesh-avatar-desktop [avatar.mavatar | project-folder]\nDefault: samples/miko-qipao in the source checkout.\nDrag to move; scroll/Cmd +/- to scale; 1–9 motions; E expressions; K kana; C click-through; Esc/Cmd+Q quit.");
-            return Ok(());
-        }
-        Some(value) => PathBuf::from(value),
+    let mut options = ipc::parse(env::args_os().skip(1))?;
+    if options.help {
+        println!("Usage: mesh-avatar-desktop [avatar.mavatar | project-folder] [--control-stdin] [--control-http 127.0.0.1:port] [--control-token token] [--control-socket path]\nDefault: samples/miko-qipao. Drag to move; scroll/Cmd +/- to scale; 1–9 motions; E expressions; K kana; C click-through; Esc/Cmd+Q quit.");
+        return Ok(());
+    }
+    let path = match options.avatar.take() {
+        Some(p) => p,
         None => default_sample()?,
     };
-    ensure!(args.next().is_none(), "expected at most one avatar path");
     let path = loading::avatar_path(&path)?;
     let avatar = Avatar::open(&path)
         .context("Could not load avatar; a built project needs rig.json and built/ PNG assets")?;
@@ -979,7 +1090,9 @@ fn run() -> Result<()> {
         eprintln!("Could not read recent avatars: {error:#}");
         Recent::empty(file)
     });
+    let _guard = ipc::start(options, proxy.clone())?;
     let mut app = App {
+        playback: None,
         avatar: Some(avatar),
         scene: None,
         error: None,

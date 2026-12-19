@@ -305,6 +305,18 @@ impl Sprites {
         dt: f64,
         mood: Option<&str>,
     ) -> SpriteCoverage {
+        self.update_custom(engine, p, phys, dt, mood, None)
+    }
+    pub(crate) fn update_custom(
+        &mut self,
+        engine: &RigEngine<'_>,
+        p: &Parameters,
+        phys: &PhysicsOffsets,
+        dt: f64,
+        mood: Option<&str>,
+        custom: Option<&super::expression::CustomExpression>,
+    ) -> SpriteCoverage {
+        let mood = mood.filter(|_| custom.is_none());
         for item in &mut self.items {
             item.visible = false;
         }
@@ -326,7 +338,16 @@ impl Sprites {
                 })
                 .map(|m| format!("eyes_{m}"));
             let has = |name: &str| self.items.iter().any(|it| it.name == format!("{name}_{i}"));
-            let mut want = eye_sprite(open, smile, drawn.as_deref()).unwrap_or("open");
+            let drawn = custom
+                .and_then(|x| x.eyes.as_deref())
+                .filter(|s| has(s))
+                .or(drawn.as_deref());
+            let mut want = if drawn.is_some() && custom.is_some_and(|x| x.blink == Some(false)) {
+                drawn
+            } else {
+                eye_sprite(open, smile, drawn)
+            }
+            .unwrap_or("open");
             if want == "eyes_smile" && !has(want) {
                 want = "eyes_closed";
             }
@@ -373,7 +394,17 @@ impl Sprites {
                 self.show(&format!("mouth_{mood}"), 1.0, engine, p, phys);
             }
         }
-        if let (Some(index), Some((_, reference, width))) = (mouth, def) {
+        let closed = custom.and_then(|x| x.mouth.as_deref()).filter(|s| {
+            (mouth.is_none() || p.mouth_open < 0.16 + 0.04)
+                && self.items.iter().any(|x| x.name == *s)
+        });
+        if let Some(name) = closed {
+            self.show(name, 1., engine, p, phys)
+        }
+        if let (Some(index), Some((_, reference, width))) = (
+            mouth.filter(|&i| Some(self.items[i].name.as_str()) != closed),
+            def,
+        ) {
             let item = &mut self.items[index];
             item.visible = true;
             item.alpha = sstep(0.16, 0.16 + 0.04, p.mouth_open);
@@ -389,7 +420,8 @@ impl Sprites {
         SpriteCoverage {
             eyes: covered,
             mouth: shape,
-            mouth_drawn: self.mouths_drawn && (def.is_none() || mouth.is_some()),
+            mouth_drawn: closed.is_some()
+                || self.mouths_drawn && (def.is_none() || mouth.is_some()),
         }
     }
 }

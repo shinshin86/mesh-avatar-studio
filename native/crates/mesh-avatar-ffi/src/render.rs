@@ -148,12 +148,7 @@ pub unsafe extern "C" fn mesh_avatar_renderer_create(
             view.transform(size)
                 .map_err(|e| Error::new(MA_INVALID_ARGUMENT, e.to_string()))?;
             let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
-            let adapter =
-                pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-                    power_preference: wgpu::PowerPreference::HighPerformance,
-                    compatible_surface: None,
-                    force_fallback_adapter: false,
-                }))
+            let adapter = pollster::block_on(mesh_avatar_wgpu::headless_adapter(&instance))
                 .map_err(|e| {
                     Error::new(
                         MA_GPU_UNAVAILABLE,

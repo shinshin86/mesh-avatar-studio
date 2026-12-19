@@ -5,6 +5,8 @@
 > **实验性功能。** 原生运行时仍在开发中，crate尚未发布到crates.io。
 > API、操作方式和文件保存位置可能会在不另行通知的情况下变更。参考实现仍是 `packages/runtime` 中的 JavaScript 运行时。
 
+Core 支持 customExpressions、Avatar::expressions() 和 set_voice_vowel 五元音提示。传入 None 可恢复仅按音量驱动的口型。渲染器复用同尺寸回读资源。Linux CI 使用 Mesa Lavapipe。设置 MESH_AVATAR_FORCE_FALLBACK=1 可强制使用软件适配器。
+
 Rust 运行时可以加载与 JavaScript 运行时相同的 `.mavatar` 文件和已构建的项目文件夹。
 其中包含透明的桌面虚拟形象程序、PNG渲染器和Rust/C嵌入API。桌面端的主要目标平台是使用 Metal 的 macOS。
 
@@ -264,7 +266,16 @@ PNG及报告保存在Git忽略的 `native/target/pixel-comparison*/`。macOS上�
 
 离屏渲染器可以用 `--raw --frames 300 --fps 30 -o -` 将连续帧直接传给编码器。
 输出为 `--size` 指定尺寸的straight RGBA8，不带头部；模拟以60 Hz推进，`--seconds` 指定起始模拟时间。
-接收端编码器需使用相同尺寸和帧率，导出不透明格式前应将alpha通道合成到背景上。这样无需保存中间PNG；省略 `--raw` 时仍输出单张PNG。
+接收端编码器需使用相同尺寸和帧率，导出不透明格式前应将alpha通道合成到背景上。这样无需保存中间PNG；非视频文件名默认输出 PNG。
+
+60 Hz 时间线、NDJSON 实时控制和桌面端共用同一套 [JSON 命令](docs/control-protocol.md)。渲染器可直接读取 WAV。其他音频格式和 WebM、MOV、MP4 输出需要 FFmpeg。桌面端支持标准输入、Unix 套接字和带身份验证的本地回环 HTTP。参见 [Python 和 curl 示例](examples/desktop/README.md)。
+
+```sh
+cargo build --release --manifest-path native/Cargo.toml
+python3 native/examples/video/generate_video.py --out /tmp/avatar-demo
+python3 native/examples/stream/realtime_demo.py
+python3 native/examples/desktop/control_desktop.py --control-stdin
+```
 
 ## 限制
 
@@ -272,6 +283,6 @@ PNG及报告保存在Git忽略的 `native/target/pixel-comparison*/`。macOS上�
   如果无法使用透明绘制表面，程序会退出。
 - 原生菜单栏、状态栏图标和 Open Avatar 对话框仅支持 macOS。可执行文件在没有应用包的情况下嵌入了名称“Mesh Avatar”；
   macOS 在其他位置显示的名称可能取决于启动方式。
-- 麦克风输入目前仅支持macOS。不包含摄像头追踪、系统音频采集、音频播放和光照。
+- 麦克风输入和桌面音频播放仅支持 macOS。不包含摄像头追踪、系统音频采集和光照。
 - 桌面程序是用 Cargo 构建的可执行文件，没有安装程序、已签名的应用包或全局快捷键。
 - GPU 光栅化和抗锯齿可能与 Chromium 略有差异。检查接近透明的图像边缘时，请比较预乘后的颜色。

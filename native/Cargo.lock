@@ -1047,7 +1047,9 @@ dependencies = [
  "anyhow",
  "cpal",
  "dirs",
+ "getrandom 0.4.3",
  "mesh-avatar-core",
+ "mesh-avatar-media",
  "mesh-avatar-wgpu",
  "muda",
  "objc2 0.6.5",
@@ -1074,12 +1076,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "mesh-avatar-media"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "mesh-avatar-core",
+]
+
+[[package]]
 name = "mesh-avatar-wgpu"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "bytemuck",
  "mesh-avatar-core",
+ "mesh-avatar-media",
  "png 0.17.16",
  "pollster",
  "serde",

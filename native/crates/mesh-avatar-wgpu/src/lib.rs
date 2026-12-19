@@ -129,6 +129,7 @@ pub struct Renderer {
     uniform_layout: wgpu::BindGroupLayout,
     textures: BTreeMap<String, wgpu::BindGroup>,
     layers: BTreeMap<String, LayerBuffers>,
+    readback: Option<([u32; 2], wgpu::Texture, wgpu::Buffer)>,
     multisample: Option<Multisample>,
 }
 fn texture_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
@@ -398,6 +399,7 @@ impl Renderer {
             uniform_layout,
             textures,
             layers: BTreeMap::new(),
+            readback: None,
             multisample: None,
         })
     }
@@ -583,28 +585,36 @@ impl Renderer {
                 .all(|&v| v <= self.device.limits().max_texture_dimension_2d),
             "target exceeds GPU texture limits"
         );
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("avatar offscreen target"),
-            size: wgpu::Extent3d {
-                width: size[0],
-                height: size[1],
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: self.format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
         let stride = (size[0] * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
             * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("avatar readback"),
-            size: u64::from(stride) * u64::from(size[1]),
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        if self
+            .readback
+            .as_ref()
+            .is_none_or(|(old, _, _)| *old != size)
+        {
+            let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("avatar offscreen target"),
+                size: wgpu::Extent3d {
+                    width: size[0],
+                    height: size[1],
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: self.format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("avatar readback"),
+                size: u64::from(stride) * u64::from(size[1]),
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.readback = Some((size, texture, buffer));
+        }
+        let (_, texture, buffer) = self.readback.as_ref().unwrap().clone();
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.render(
             &mut encoder,
@@ -642,24 +652,28 @@ impl Renderer {
         let bytes = buffer.slice(..).get_mapped_range();
         let mut out = Vec::with_capacity((size[0] * size[1] * 4) as usize);
         for row in bytes.chunks_exact(stride as usize) {
-            if !straight {
-                out.extend_from_slice(&row[..(size[0] * 4) as usize]);
-                continue;
-            }
-            for p in row[..(size[0] * 4) as usize].as_chunks::<4>().0 {
-                let alpha = u32::from(p[3]);
-                let unpremultiply = |value: u8| {
-                    (u32::from(value) * 255 + alpha / 2)
-                        .checked_div(alpha)
-                        .unwrap_or(0)
-                        .min(255) as u8
-                };
-                out.extend([
-                    unpremultiply(p[0]),
-                    unpremultiply(p[1]),
-                    unpremultiply(p[2]),
-                    p[3],
-                ]);
+            let start = out.len();
+            out.extend_from_slice(&row[..size[0] as usize * 4]);
+            if straight {
+                // Interior and background pixels need no division. Preserve exact
+                // integer rounding on antialiased edges and translucent layers.
+                for [r, g, b, a] in out[start..].as_chunks_mut::<4>().0 {
+                    match *a {
+                        255 => continue,
+                        0 => {
+                            *r = 0;
+                            *g = 0;
+                            *b = 0;
+                        }
+                        alpha => {
+                            let alpha = u32::from(alpha);
+                            for channel in [r, g, b] {
+                                *channel = ((u32::from(*channel) * 255 + alpha / 2) / alpha)
+                                    .min(255) as u8;
+                            }
+                        }
+                    }
+                }
             }
         }
         drop(bytes);
@@ -668,16 +682,24 @@ impl Renderer {
     }
 }
 
-pub async fn headless_device() -> Result<(wgpu::Device, wgpu::Queue, wgpu::AdapterInfo)> {
-    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
-    let adapter = instance
-        .request_adapter(&wgpu::RequestAdapterOptions {
+pub async fn headless_adapter(instance: &wgpu::Instance) -> Result<wgpu::Adapter> {
+    let request = |force_fallback_adapter| {
+        instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             compatible_surface: None,
-            force_fallback_adapter: false,
+            force_fallback_adapter,
         })
-        .await
-        .context("no compatible GPU adapter")?;
+    };
+    if std::env::var("MESH_AVATAR_FORCE_FALLBACK").as_deref() != Ok("1") {
+        if let Ok(adapter) = request(false).await {
+            return Ok(adapter);
+        }
+    }
+    request(true).await.context("no compatible GPU adapter")
+}
+pub async fn headless_device() -> Result<(wgpu::Device, wgpu::Queue, wgpu::AdapterInfo)> {
+    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
+    let adapter = headless_adapter(&instance).await?;
     let info = adapter.get_info();
     let (device, queue) = adapter
         .request_device(&wgpu::DeviceDescriptor {

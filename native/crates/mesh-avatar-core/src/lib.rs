@@ -5,3 +5,4 @@ pub mod engine;
 pub mod format;
 pub mod rig;
 pub use avatar::{Avatar, AvatarOptions, DrawLayer, FaceUniforms, Frame};
+pub mod control;

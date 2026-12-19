@@ -1,0 +1,16 @@
+{
+  "version": 1, "duration": 3, "fps": 30, "seed": 42,
+  "autoIdle": true, "autoMotion": false,
+  "events": [
+    {"at": 0, "op": "setEmotion", "tag": "happy", "playMotion": false},
+    {"at": 0.3, "op": "playMotion", "id": "nod"},
+    {"at": 0.6, "op": "setExpression", "name": "smile"},
+    {"at": 1.4, "op": "setExpression", "name": "neutral"},
+    {"at": 2.2, "op": "clearParameters"},
+    {"at": 2.3, "op": "speakKana", "text": "またね", "speed": 6}
+  ],
+  "tweens": [
+    {"at": 0, "duration": 1, "easing": "easeInOut", "from": {"angleZ": -8}, "to": {"angleZ": 8}},
+    {"at": 1, "duration": 1, "easing": "easeOut", "to": {"angleZ": 0}}
+  ]
+}

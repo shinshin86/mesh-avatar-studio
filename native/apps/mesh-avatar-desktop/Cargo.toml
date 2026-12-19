@@ -6,6 +6,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+getrandom = "0.4"
+mesh-avatar-media.workspace = true
 mesh-avatar-core.workspace = true
 mesh-avatar-wgpu.workspace = true
 winit.workspace = true
