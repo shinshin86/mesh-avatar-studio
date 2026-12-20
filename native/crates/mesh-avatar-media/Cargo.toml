@@ -1,0 +1,10 @@
+[package]
+name = "mesh-avatar-media"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+mesh-avatar-core.workspace = true
+anyhow.workspace = true

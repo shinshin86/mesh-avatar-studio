@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/mesh-avatar-core", "crates/mesh-avatar-wgpu", "crates/mesh-avatar-ffi", "apps/mesh-avatar-desktop"]
+members = ["crates/mesh-avatar-media", "crates/mesh-avatar-core", "crates/mesh-avatar-wgpu", "crates/mesh-avatar-ffi", "apps/mesh-avatar-desktop"]
 resolver = "2"
 
 [workspace.package]
@@ -9,6 +9,7 @@ rust-version = "1.88"
 publish = false
 
 [workspace.dependencies]
+mesh-avatar-media = { path = "crates/mesh-avatar-media" }
 mesh-avatar-core = { path = "crates/mesh-avatar-core" }
 mesh-avatar-wgpu = { path = "crates/mesh-avatar-wgpu" }
 anyhow = "1"

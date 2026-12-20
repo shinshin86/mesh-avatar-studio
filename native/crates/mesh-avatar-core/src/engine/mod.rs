@@ -14,3 +14,4 @@ pub mod physics;
 pub mod random;
 pub mod rig;
 pub mod sprites;
+pub mod vowel_detector;

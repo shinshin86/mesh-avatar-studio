@@ -1,4 +1,45 @@
 //! Idle, gaze, blinking, reactions, speech and spring-smoothed parameters.
+use super::vowel_detector::VoiceVowel;
+#[derive(Default)]
+struct Hints {
+    sample: Option<VoiceVowel>,
+    confidence: f64,
+    locked: Option<VoiceVowel>,
+    votes: [f64; 5],
+    switch: Switch,
+}
+#[derive(Default)]
+struct Switch {
+    candidate: Option<VoiceVowel>,
+    time: f64,
+    weight: f64,
+    gap: f64,
+}
+impl Hints {
+    fn advance(&mut self, dt: f64) {
+        let s = &mut self.switch;
+        if self.sample.is_none() || self.sample == self.locked {
+            s.gap += dt;
+            if s.gap > 0.05 || self.sample.is_some() && self.confidence >= 0.55 {
+                *s = Switch::default()
+            }
+            return;
+        }
+        if s.candidate != self.sample {
+            *s = Switch {
+                candidate: self.sample,
+                ..Default::default()
+            }
+        }
+        s.gap = 0.;
+        s.time += dt;
+        s.weight += dt * self.confidence;
+        if s.time >= 0.15 && s.weight >= 0.45 * s.time {
+            self.locked = self.sample;
+            *s = Switch::default()
+        }
+    }
+}
 use super::{
     kana::{kana_to_moras, sample_moras, Mora, Vowel},
     lip_sync::{LipMotionOptions, LipSyncSettings, ResolvedLipSync},
@@ -85,6 +126,8 @@ pub struct Motion {
     vowel_form: f64,
     lip_motion: LipMotionOptions,
     syllable_armed: bool,
+    hints: Option<Hints>,
+    vote_time: f64,
     voice_peak: f64,
     voice_trough: f64,
     kana: Option<Kana>,
@@ -240,6 +283,8 @@ impl Motion {
             lip_sync,
             lip_motion: lip_sync.motion_options(),
             syllable_armed: true,
+            hints: None,
+            vote_time: 0.,
             voice_peak: 0.0,
             voice_trough: 0.0,
             kana: None,
@@ -285,6 +330,22 @@ impl Motion {
             "normal"
         }
         .into();
+    }
+    pub fn set_voice_vowel(&mut self, vowel: Option<VoiceVowel>, confidence: f64) {
+        if vowel.is_none() {
+            if self.hints.take().is_some() && self.kana.is_none() && self.lip_hold.is_none() {
+                self.vowel_form = self.vowel.target().form.unwrap_or_default()
+            }
+            return;
+        }
+        let h = self.hints.get_or_insert_with(Default::default);
+        h.confidence = confidence.clamp(0., 1.);
+        h.sample = vowel.filter(|_| h.confidence >= 0.25);
+    }
+    pub fn voice_vowel(&self) -> Option<VoiceVowel> {
+        self.hints.as_ref()?.locked.filter(|_| {
+            self.speaking && self.voice >= 0.035 && self.kana.is_none() && self.lip_hold.is_none()
+        })
     }
     pub fn set_voice_level(&mut self, v: f64) {
         self.voice = if v.is_nan() { 0.0 } else { v.clamp(0.0, 1.0) };
@@ -445,8 +506,19 @@ impl Motion {
         let peak = self.voice_peak.max(0.05);
         if v < peak * self.lip_motion.arm {
             self.syllable_armed = true;
+            self.vote_time = 0.;
+            if let Some(h) = &mut self.hints {
+                if v <= 0.075 {
+                    h.switch = Switch::default()
+                }
+            }
         } else if self.syllable_armed && v > peak * self.lip_motion.trigger && v > 0.1 {
             self.syllable_armed = false;
+            self.vote_time = 0.12;
+            if let Some(h) = &mut self.hints {
+                h.votes = [0.; 5];
+                h.switch = Switch::default()
+            }
             let r = self.rng.next_f64();
             self.vowel = if r < 0.4 {
                 Vowel::A
@@ -460,13 +532,44 @@ impl Motion {
                 Vowel::U
             };
         }
+        if self.vote_time > 0. {
+            self.vote_time = (self.vote_time - dt).max(0.);
+            if let Some(h) = &mut self.hints {
+                if let Some(x) = h.sample {
+                    h.votes[x as usize] += h.confidence
+                }
+                use VoiceVowel::*;
+                let mut order = [A, I, U, E, O];
+                order.sort_by(|a, b| h.votes[*b as usize].total_cmp(&h.votes[*a as usize]));
+                let top = h.votes[order[0] as usize];
+                if top > 0.
+                    && (self.vote_time == 0.
+                        || top >= 1.45 && top - h.votes[order[1] as usize] >= 0.45)
+                {
+                    h.locked = Some(order[0]);
+                    self.vote_time = 0.
+                }
+            }
+        } else if let Some(h) = &mut self.hints {
+            if v > 0.075 {
+                h.advance(dt)
+            }
+        }
+        if let Some(h) = &mut self.hints {
+            h.sample = None
+        }
         let range = self.voice_peak - self.voice_trough;
         let rise = if range < peak * self.lip_motion.range {
             1.0
         } else {
             ((v - self.voice_trough) / range).max(0.0)
         };
-        let shape = self.vowel.target();
+        let shape = self
+            .hints
+            .as_ref()
+            .and_then(|h| h.locked)
+            .map_or(self.vowel, VoiceVowel::kana)
+            .target();
         let level = (v.powf(0.7) * 1.15).min(1.0) * rise.powf(self.lip_motion.rise_power);
         let base_target = if self.speaking {
             level.min(0.95) * (0.45 + 0.55 * shape.open / 0.9)

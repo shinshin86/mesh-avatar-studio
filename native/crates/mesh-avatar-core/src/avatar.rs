@@ -1,7 +1,10 @@
 use crate::{
     engine::{
         cloth::ClothPhysics,
-        expression::{ExpressionOverlay, ExpressionSettings},
+        expression::{
+            validate_custom, CustomExpression, ExpressionInfo, ExpressionOverlay,
+            ExpressionSettings, OVERLAY_EXPRESSIONS,
+        },
         grid::{build_grid, Grid},
         kana::Vowel,
         lip_sync::LipSyncSettings,
@@ -13,6 +16,7 @@ use crate::{
             eye_part_alpha, eye_part_y, BaseWeights, EyePart, HandWeights, Parameters, RigEngine,
         },
         sprites::{eye_mood, Sprites},
+        vowel_detector::VoiceVowel,
     },
     format::{AvatarPackage, Rect, Texture},
 };
@@ -25,6 +29,7 @@ pub struct AvatarOptions {
     pub preserve_mouth_form: bool,
     pub lip_sync: Option<LipSyncSettings>,
     pub expressions: Option<ExpressionSettings>,
+    pub custom_expressions: Option<Vec<CustomExpression>>,
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct DrawLayer {
@@ -131,10 +136,11 @@ pub struct Avatar {
     physics: Physics,
     cloth: ClothPhysics,
     body_dynamics: crate::engine::legs::BodyDynamics,
+    expression_parameters: bool,
+    user_overlays: Vec<String>,
     expression: ExpressionOverlay,
     options: AvatarOptions,
-    overrides: BTreeMap<String, f64>,
-    parameter_weight: f64,
+    overrides: BTreeMap<String, (f64, f64)>,
     last_parameters: Parameters,
     base: BaseLayer,
     eyes: Vec<EyeLayer>,
@@ -189,7 +195,13 @@ impl Avatar {
                 .as_ref()
                 .unwrap_or(&ExpressionSettings::default()),
         )?;
-        let expression = ExpressionOverlay::with_settings(settings)?;
+        let mut expression = ExpressionOverlay::with_settings(settings)?;
+        expression.custom = options
+            .custom_expressions
+            .clone()
+            .or_else(|| package.manifest.custom_expressions.clone())
+            .unwrap_or_default();
+        validate_custom(&expression.custom)?;
         let base_rect = package.layers.layers.get("base").copied().unwrap_or([
             0,
             0,
@@ -303,10 +315,12 @@ impl Avatar {
             physics,
             cloth,
             body_dynamics: Default::default(),
+            expression_parameters: true,
+            user_overlays: vec![],
             expression,
             options,
             overrides: BTreeMap::new(),
-            parameter_weight: 1.0,
+
             last_parameters: Parameters::default(),
             base,
             eyes,
@@ -332,12 +346,44 @@ impl Avatar {
         self.set_parameters_weighted(values, 1.0);
     }
     pub fn set_parameters_weighted(&mut self, values: BTreeMap<String, f64>, weight: f64) {
-        self.overrides = values;
-        self.parameter_weight = if weight.is_nan() {
+        let weight = if weight.is_nan() {
             0.0
         } else {
             weight.clamp(0.0, 1.0)
         };
+        self.overrides = values.into_iter().map(|(k, v)| (k, (v, weight))).collect();
+    }
+    pub(crate) fn set_parameters_weighted_map(&mut self, values: BTreeMap<String, (f64, f64)>) {
+        self.overrides.extend(values)
+    }
+    pub fn set_voice_vowel(&mut self, vowel: Option<VoiceVowel>, confidence: f64) {
+        self.motion.set_voice_vowel(vowel, confidence)
+    }
+    pub fn voice_vowel(&self) -> Option<VoiceVowel> {
+        self.motion.voice_vowel()
+    }
+    pub fn expressions(&self) -> Vec<ExpressionInfo> {
+        OVERLAY_EXPRESSIONS
+            .iter()
+            .map(|&(id, motion)| ExpressionInfo {
+                id: id.into(),
+                label: {
+                    let mut label = crate::engine::motions::data().expressions[motion]
+                        .label
+                        .clone();
+                    if let Some(first) = label.get_mut(..1) {
+                        first.make_ascii_uppercase()
+                    }
+                    label
+                },
+                custom: false,
+            })
+            .chain(self.expression.custom.iter().map(|x| ExpressionInfo {
+                id: x.name.clone(),
+                label: x.label.as_ref().unwrap_or(&x.name).trim().into(),
+                custom: true,
+            }))
+            .collect()
     }
     pub fn set_voice_level(&mut self, value: f64) {
         self.motion.set_voice_level(value);
@@ -352,11 +398,31 @@ impl Avatar {
         self.motion.set_emotion(tag, play_motion);
     }
     pub fn set_expression(&mut self, name: &str) {
+        self.set_expression_parameters(name, true)
+    }
+    pub fn set_expression_parameters(&mut self, name: &str, parameters: bool) {
+        self.expression_parameters = parameters;
         self.expression.set(name);
+        self.sync_overlays();
     }
     /// Show exactly the listed overlay names. Unknown names are ignored; an empty list hides all.
     pub fn set_overlays(&mut self, names: &[&str]) {
-        self.overlays.set(names);
+        self.user_overlays = names.iter().map(|s| s.to_string()).collect();
+        self.sync_overlays()
+    }
+    fn sync_overlays(&mut self) {
+        let names = self
+            .user_overlays
+            .iter()
+            .chain(
+                self.expression
+                    .selected()
+                    .into_iter()
+                    .flat_map(|x| &x.overlays),
+            )
+            .map(String::as_str)
+            .collect::<Vec<_>>();
+        self.overlays.set(&names);
     }
     pub fn expression(&self) -> (&str, bool) {
         (&self.expression.name, self.expression.active())
@@ -403,14 +469,14 @@ impl Avatar {
 
     fn update_parameters(&mut self, dt: f64) -> Parameters {
         let mut p = self.motion.update(dt);
-        for (key, &value) in &self.overrides {
+        for (key, &(value, weight)) in &self.overrides {
             let original = p.get(key).unwrap_or(0.0);
             p.set(
                 key,
-                if self.parameter_weight == 1.0 {
+                if weight == 1.0 {
                     value
                 } else {
-                    original + (value - original) * self.parameter_weight
+                    original + (value - original) * weight
                 },
             );
         }
@@ -420,7 +486,13 @@ impl Avatar {
                 p.mouth_form = self.motion.parameters.mouth_form;
             }
         }
-        let out = self.expression.apply(&p, dt);
+        let mut out = self.expression.apply(&p, dt);
+        if !self.expression_parameters {
+            out = p
+        } else if self.expression.selected().is_some() && self.motion.lip_open.is_some() {
+            out.mouth_open = p.mouth_open;
+            out.mouth_form = p.mouth_form
+        }
         self.last_parameters = out.clone();
         out
     }
@@ -508,7 +580,8 @@ impl Avatar {
                     Some(&self.motion.expr)
                 },
             );
-            let covered = sprites.update(&engine, &p, phys, dt, mood);
+            let covered =
+                sprites.update_custom(&engine, &p, phys, dt, mood, self.expression.selected());
             mouth_drawn = covered.mouth_drawn;
             for eye in &mut self.eyes {
                 if covered.eyes[eye.eye] {
@@ -671,4 +744,45 @@ impl Avatar {
             motion_events: std::mem::take(&mut self.motion.motion_events),
         }
     }
+}
+
+#[test]
+fn custom_and_voice() {
+    use serde_json::json;
+    let custom:CustomExpression=serde_json::from_value(json!({"name":"beam","eyes":"eyes_closed","blink":false,"mouth":"mouth_a","parameters":{"blush":1,"eyeOpen":0.2}})).unwrap();
+    assert!(validate_custom(&[custom.clone(), custom.clone()]).is_err());
+    for value in [
+        json!({"name":"smile"}),
+        json!({"name":"x","eyes":"../a"}),
+        json!({"name":"x","parameters":{"pitch":31}}),
+        json!({"name":"x","overlays":["a","a"]}),
+    ] {
+        assert!(validate_custom(&[serde_json::from_value(value).unwrap()]).is_err())
+    }
+    let mut a = Avatar::with_rng(
+        AvatarPackage::open("../../../samples/miko-qipao").unwrap(),
+        AvatarOptions {
+            custom_expressions: Some(vec![custom]),
+            ..Default::default()
+        },
+        Box::new(SeededRandom::new(1)),
+    )
+    .unwrap();
+    assert_eq!(a.expressions().len(), 9);
+    a.set_expression("beam");
+    assert!(a
+        .tick(0.)
+        .layers
+        .iter()
+        .any(|l| l.texture.contains("eyes_closed")));
+    assert!(a.advance_parameters(1.).blush > 0.99);
+    a.set_speaking(true);
+    a.set_voice_level(0.7);
+    for _ in 0..3 {
+        a.set_voice_vowel(Some(VoiceVowel::I), 0.9);
+        a.advance_parameters(1. / 60.);
+    }
+    assert_eq!(a.voice_vowel(), Some(VoiceVowel::I));
+    a.set_voice_vowel(None, 0.);
+    assert_eq!(a.voice_vowel(), None);
 }

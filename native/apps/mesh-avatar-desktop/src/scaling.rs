@@ -53,6 +53,10 @@ impl Scaling {
     }
 
     /// Also reapply bounds when moving between monitors with different pixel ratios.
+    pub fn set_zoom(&mut self, value: f64, bounds: ScaleBounds) {
+        self.zoom = value;
+        self.refresh(bounds)
+    }
     pub fn refresh(&mut self, bounds: ScaleBounds) {
         self.change(0.0, bounds);
     }

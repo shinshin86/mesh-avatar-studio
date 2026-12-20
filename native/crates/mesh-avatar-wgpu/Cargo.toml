@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+mesh-avatar-media.workspace = true
 mesh-avatar-core.workspace = true
 wgpu.workspace = true
 pollster.workspace = true

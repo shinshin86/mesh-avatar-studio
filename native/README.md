@@ -6,6 +6,8 @@
 > to crates.io. APIs, controls and file locations may change without notice.
 > The JavaScript runtime in `packages/runtime` remains the reference implementation.
 
+Core supports customExpressions, Avatar::expressions() and five-vowel hints via set_voice_vowel. Pass None to return to level-only lip sync. The renderer reuses same-size readback resources. Linux CI uses Mesa Lavapipe. Set MESH_AVATAR_FORCE_FALLBACK=1 to require a software adapter.
+
 The Rust runtime loads the same `.mavatar` files and built project folders as the
 JavaScript runtime. It includes a transparent desktop avatar, a PNG renderer and Rust/C embedding APIs.
 The primary desktop target is macOS with Metal.
@@ -358,7 +360,16 @@ The offscreen renderer can stream a sequence directly to an encoder with
 headers; simulation advances at 60 Hz. `--seconds` sets the initial simulation
 time. Configure the receiving encoder for the same dimensions/frame rate and
 composite the alpha channel onto a background when exporting an opaque format.
-This avoids storing intermediate PNGs. Without `--raw`, output remains a single PNG.
+This avoids storing intermediate PNGs. PNG is the default for non-video filenames.
+
+Use the same [JSON commands](docs/control-protocol.md) in a 60 Hz timeline, a live NDJSON stream or the desktop. The renderer accepts WAV directly. Install FFmpeg for other audio and WebM, MOV or MP4 output. The desktop supports stdin, Unix sockets and authenticated loopback HTTP. See the [Python and curl examples](examples/desktop/README.md).
+
+```sh
+cargo build --release --manifest-path native/Cargo.toml
+python3 native/examples/video/generate_video.py --out /tmp/avatar-demo
+python3 native/examples/stream/realtime_demo.py
+python3 native/examples/desktop/control_desktop.py --control-stdin
+```
 
 ## Limitations
 
@@ -368,8 +379,7 @@ This avoids storing intermediate PNGs. Without `--raw`, output remains a single 
 - The native menu bar, status-bar icon and Open Avatar dialog are macOS-only. The executable
   embeds the name “Mesh Avatar” without an app bundle; the name shown elsewhere
   by macOS can depend on how it was launched.
-- Microphone capture is currently macOS-only. Camera tracking, system-audio
-  capture, audio playback and lighting are not included.
+- Microphone capture and desktop audio playback require macOS. Camera tracking, system-audio capture and lighting are not included.
 - The desktop is a Cargo-built executable, without an installer, signed app
   bundle or global keyboard shortcuts.
 - GPU rasterization and antialiasing can differ slightly from Chromium. Compare

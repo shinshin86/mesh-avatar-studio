@@ -147,3 +147,26 @@ jobs:
         run: |
           make -C examples/c terminal
           COLUMNS=100 LINES=30 target/ffi-terminal-example ../samples/miko-qipao 30 > /dev/null
+
+  native-linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: native
+    env:
+      MESH_AVATAR_FORCE_FALLBACK: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+      - run: npm ci
+        working-directory: .
+      - run: node --experimental-strip-types conformance/dump.mjs
+      - run: cargo test -p mesh-avatar-core -p mesh-avatar-wgpu -p mesh-avatar-media
+      - run: cargo run --bin mesh-avatar-render -- ../samples/miko-qipao --size 256x320 -o target/lavapipe.png

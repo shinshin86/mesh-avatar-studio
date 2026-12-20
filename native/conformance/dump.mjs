@@ -75,3 +75,12 @@ await dumpCloth({ rig, destination });
 const { dumpAvatar } = await import('./avatar.mjs');
 await dumpAvatar({ rig, metadata, sprites, images, destination });
 hooks.deregister();
+
+const { createVowelDetector } = await import('../../packages/runtime/src/engine/vowel-detector.ts');
+const { formantSignal } = await import('../../packages/runtime/tests/vowel-signals.ts');
+const detector = createVowelDetector();
+const signals = [16000, 44100, 48000].flatMap(rate => [...'aiueo'].map(vowel => {
+  const samples = formantSignal(vowel, 125, rate);
+  return [rate, Array.from(samples), detector.analyze(samples, rate)];
+}));
+await writeFile(new URL('vowels.json', destination), JSON.stringify(signals));

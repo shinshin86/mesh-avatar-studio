@@ -438,6 +438,10 @@ fn hidden_overlays_preserve_frames_and_visible_overlays_follow_manifest_draw_ord
         .map(|item| item.name.clone())
         .collect();
     let has_hand = package.rig.hand.is_some();
+    package.manifest.custom_expressions = Some(
+        serde_json::from_value(serde_json::json!([{"name":"glasses","overlays":["z-last"]}]))
+            .unwrap(),
+    );
     let mut avatar = Avatar::from_package(package).unwrap();
     for runtime in [&mut baseline, &mut avatar] {
         runtime.set_auto_idle(false);
@@ -481,6 +485,19 @@ fn hidden_overlays_preserve_frames_and_visible_overlays_follow_manifest_draw_ord
         serde_json::to_value(shown).unwrap(),
         serde_json::to_value(baseline.tick(0.0)).unwrap()
     );
+    avatar.set_overlays(&["a-first"]);
+    avatar.set_expression("glasses");
+    let visible = |a: &mut Avatar| {
+        a.tick(0.)
+            .layers
+            .into_iter()
+            .filter(|l| l.name.starts_with("overlay_"))
+            .map(|l| l.name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(visible(&mut avatar), ["overlay_z-last", "overlay_a-first"]);
+    avatar.set_expression("neutral");
+    assert_eq!(visible(&mut avatar), ["overlay_a-first"]);
     avatar.set_overlays(&["unknown"]);
     assert_eq!(
         serde_json::to_value(avatar.tick(0.0)).unwrap(),
