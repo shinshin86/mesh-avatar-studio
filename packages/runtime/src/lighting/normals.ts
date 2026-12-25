@@ -97,8 +97,8 @@ export function generateNormals(alpha: Uint8Array, width: number, height: number
   return normals;
 }
 // CPU data survives preview renderer rebuilds; weak image keys release closed projects.
-const cache = new WeakMap<HTMLImageElement, { key: string; data: Uint8Array; width: number; height: number }>();
-export function layerNormals(image: HTMLImageElement, rect: number[], rig: Rig, inflate: boolean) {
+const cache = new WeakMap<HTMLImageElement | ImageBitmap | HTMLCanvasElement, { key: string; data: Uint8Array; width: number; height: number }>();
+export function layerNormals(image: HTMLImageElement | ImageBitmap | HTMLCanvasElement, rect: number[], rig: Rig, inflate: boolean) {
   const key = JSON.stringify([rect, rig.head, rig.body.chest, rig.face.nose, rig.cheeks, inflate]);
   const cached = cache.get(image);
   if (cached?.key === key) return { ...cached, computed: false, ms: 0 };
