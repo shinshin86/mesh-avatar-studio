@@ -1,6 +1,7 @@
 // Mesh avatar engine: turns a pre-split single illustration into a
 // 2D mesh avatar animated on a WebGL2 canvas. No UI and no framework: the app drives it
 // through the small API returned by createMeshAvatar().
+import { getArchiveAssets } from '../format/archive-assets.ts';
 import { createRig } from './rig.js';
 import { createRenderer } from './renderer.js';
 import { createPhysics } from './physics.js';
@@ -23,14 +24,49 @@ async function loadJson(src) {
 }
 function loadImage(src) {
   if (imageCache.has(src)) return imageCache.get(src);
-  const result = new Promise((res, rej) => {
-    const i = new Image();
-    i.onload = () => res(i);
-    i.onerror = () => rej(new Error(`failed to load ${src}`));
-    i.src = src;
-  });
+  const result = decodeImage(src);
   imageCache.set(src, result);
   return result;
+}
+function decodeImage(src, label = src) {
+  return new Promise((res, rej) => {
+    const i = new Image();
+    i.onload = () => res(i);
+    i.onerror = () => rej(new Error(`failed to load ${label}`));
+    i.src = src;
+  });
+}
+
+function imageGroup(archive, asset) {
+  const bitmaps = new Set();
+  let disposed = false;
+  return {
+    async load(name, build) {
+      if (!archive) return loadImage(asset(name, build));
+      const bytes = archive.readBytes(name);
+      if (typeof createImageBitmap !== 'function') {
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 32768) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+        }
+        return decodeImage('data:image/png;base64,' + btoa(binary), name);
+      }
+      // WebGL ignores pixelStore unpack flags for ImageBitmap sources.
+      const blob = new Blob([new Uint8Array(bytes)], { type: 'image/png' });
+      const bitmap = await createImageBitmap(blob, {
+        imageOrientation: 'from-image', premultiplyAlpha: 'premultiply',
+      });
+      // A sibling in Promise.all may have failed while this decode was in flight.
+      if (disposed) bitmap.close();
+      else bitmaps.add(bitmap);
+      return bitmap;
+    },
+    dispose() {
+      disposed = true;
+      for (const bitmap of bitmaps) bitmap.close();
+      bitmaps.clear();
+    },
+  };
 }
 
 function channelOf(img, ch) {
@@ -76,6 +112,38 @@ export async function createMeshAvatarImpl(canvas, options) {
   if (!options.assets && options.assetsBase === undefined) {
     throw new Error('createMeshAvatar requires assets or assetsBase.');
   }
+  const base = (options.assetsBase ?? '').replace(/\/?$/, '/');
+  const asset = (name, build) => {
+    if (options.assets) {
+      if (!options.assets[name]) throw new Error(`Missing project asset: ${name}`);
+      return options.assets[name];
+    }
+    return `${base}${name}${build === undefined ? '' : `?b=${build}`}`;
+  };
+  const archive = getArchiveAssets(options.assets);
+  const metadata = name => archive ? archive.readJson(name) : loadJson(asset(name));
+  const required = imageGroup(archive, asset);
+  const spriteImages = imageGroup(archive, asset);
+  const overlayImages = imageGroup(archive, asset);
+  const resources = { metadata, required, spriteImages, overlayImages, archive, disposeResources, renderer: null };
+  function disposeResources() {
+    try { resources.renderer?.destroy(); }
+    finally {
+      required.dispose();
+      spriteImages.dispose();
+      overlayImages.dispose();
+    }
+  }
+  try {
+    return await initialize(canvas, options, resources);
+  } catch (error) {
+    disposeResources();
+    throw error;
+  }
+}
+
+async function initialize(canvas, options, resources) {
+  const { metadata, required, spriteImages, overlayImages, archive, disposeResources } = resources;
   const customExpressions = options.customExpressions === undefined ? [] : parseCustomExpressions(options.customExpressions);
   const rig = options.rig;
   const engine = createRig(rig);
@@ -86,20 +154,12 @@ export async function createMeshAvatarImpl(canvas, options) {
   const { Cloth } = createCloth(engine, rig);
   const CLOTH = rig.cloth ?? [];
   const { createSprites } = createSpriteModule(engine, rig);
-  const base = (options.assetsBase ?? '').replace(/\/?$/, '/');
-  const asset = (name, build) => {
-    if (options.assets) {
-      if (!options.assets[name]) throw new Error(`Missing project asset: ${name}`);
-      return options.assets[name];
-    }
-    return `${base}${name}${build === undefined ? '' : `?b=${build}`}`;
-  };
-  const meta = await loadJson(asset('layers.json'));
+  const meta = await metadata('layers.json');
 
   // with garments the base drawing is the one without them (base.png keeps them for older runtimes)
   const baseName = CLOTH.length ? 'base_cloth' : 'base';
   const names = [baseName, ...(rig.hand ? ['hand'] : []), ...TASSELS.map(t => t.name), ...CLOTH.map(c => `cloth_${c.name}`), ...[0, 1].flatMap(i => EYE_PARTS.map(p => `eye${i}_${p}`)), 'hairmask'];
-  const imgs = Object.fromEntries(await Promise.all(names.map(async n => [n, await loadImage(asset(`${n}.png`, meta.build))])));
+  const imgs = Object.fromEntries(await Promise.all(names.map(async n => [n, await required.load(`${n}.png`, meta.build)])));
   if (CLOTH.length) imgs.base = imgs.base_cloth;
   const hairMask = channelOf(imgs.hairmask, 0);
   const hairAt = (x, y) => hairMask[Math.min(IMG.h - 1, Math.max(0, Math.round(y))) * IMG.w + Math.min(IMG.w - 1, Math.max(0, Math.round(x)))] / 255;
@@ -108,6 +168,7 @@ export async function createMeshAvatarImpl(canvas, options) {
   // keeps the top ~88px (7%) above the canvas, which the layout puts at the top of the panel:
   // the cut stays off screen even at the deepest head tilt.
   const R = new Renderer(canvas, { padTop: options.padTop ?? rig.view.padTop, padSide: options.padSide ?? rig.view.padSide, fit: options.fit, viewport: options.viewport });
+  resources.renderer = R;
   const rects = { base: [0, 0, IMG.w, IMG.h], ...meta.layers };
 
   // base layer, denser where hair strands bend and the face parts shift
@@ -146,12 +207,13 @@ export async function createMeshAvatarImpl(canvas, options) {
   let sprites = null;
   try {
     {
-      const sheet = await loadJson(asset('sprites/sprites.json'));
+      const sheet = await metadata('sprites/sprites.json');
       const simgs = Object.fromEntries(await Promise.all(Object.keys(sheet.layers).map(async n =>
-        [n, await loadImage(asset(`sprites/${n}.png`, sheet.build))])));
+        [n, await spriteImages.load(`sprites/${n}.png`, sheet.build)])));
       sprites = createSprites(R, sheet, simgs, buildGrid, alphaOf);
     }
   } catch (err) {
+    spriteImages.dispose();
     console.warn('eye / mouth sprites not loaded:', err);
   }
 
@@ -160,13 +222,14 @@ export async function createMeshAvatarImpl(canvas, options) {
   // optional overlay layers (glasses and other accessories) drawn above the eye / mouth sprites
   let overlays = null;
   try {
-    const sheet = await loadJson(asset('overlays/overlays.json'));
+    const sheet = await metadata('overlays/overlays.json');
     const images = Object.fromEntries(await Promise.all(sheet.overlays.map(async item =>
-      [item.name, await loadImage(asset(`overlays/${item.file}`))])));
+      [item.name, await overlayImages.load(`overlays/${item.file}`)])));
     overlays = createOverlayLayers(R, sheet, images, buildGrid, alphaOf, baseWeights, rig.mesh.spriteCell, IMG.w, IMG.h, cropImage);
   } catch (err) {
+    overlayImages.dispose();
     // A folder avatar without overlays simply 404s; only warn when the archive lists them.
-    if (options.assets?.['overlays/overlays.json']) console.warn('overlay layers not loaded:', err);
+    if (archive ? archive.has('overlays/overlays.json') : options.assets?.['overlays/overlays.json']) console.warn('overlay layers not loaded:', err);
   }
 
   const tassels = TASSELS.map(t => {
@@ -363,7 +426,7 @@ export async function createMeshAvatarImpl(canvas, options) {
       destroyed = true;
       cancelAnimationFrame(raf);
       listeners.clear();
-      R.destroy();
+      disposeResources();
       // the GL context is not lost on purpose: the canvas may already be reused by a new
       // instance (React StrictMode mounts twice) and a canvas only ever has one context
     },

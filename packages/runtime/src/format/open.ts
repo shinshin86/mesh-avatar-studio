@@ -1,3 +1,4 @@
+import { registerArchiveAssets } from './archive-assets';
 import { parseLipSyncSettings } from '../engine/lip-sync.ts';
 import { mergeExpressionSettings, parseExpressionSettings } from '../engine/expression-settings.ts';
 import { createMeshAvatar, type MeshAvatar, type MeshAvatarOptions } from '../engine';
@@ -46,14 +47,42 @@ function fromArchive(data: ArrayBuffer | Uint8Array): AvatarPackage {
   const overlays = files['built/overlays/overlays.json'] ? json(files['built/overlays/overlays.json'], 'built/overlays/overlays.json') : undefined;
   const names = assetNames(json(files['built/layers.json'], 'built/layers.json'),
     files['built/sprites/sprites.json'] ? json(files['built/sprites/sprites.json'], 'built/sprites/sprites.json') : undefined, overlays, rig);
-  const assets: Record<string, string> = {}, urls: string[] = [];
-  const release = () => { urls.splice(0).forEach(url => URL.revokeObjectURL(url)); };
-  try {
-    for (const name of new Set(names)) {
-      const url = URL.createObjectURL(new Blob([new Uint8Array(files[`built/${name}`])], { type: name.endsWith('.json') ? 'application/json' : 'image/png' }));
-      urls.push(url); assets[name] = url;
-    }
-  } catch (error) { release(); throw error; }
+  const assets: Record<string, string> = {};
+  const bytes = new Map<string, Uint8Array>();
+  const urls = new Map<string, string>();
+  let released = false;
+  function readBytes(name: string) {
+    if (released) throw new Error('Avatar package has been released');
+    const data = bytes.get(name);
+    if (!data) throw new Error(`Missing project asset: ${name}`);
+    return data;
+  }
+  for (const name of new Set(names)) {
+    bytes.set(name, files[`built/${name}`]);
+    Object.defineProperty(assets, name, {
+      enumerable: true, configurable: true,
+      get() {
+        const existing = urls.get(name);
+        if (existing) return existing;
+        const type = name.endsWith('.json') ? 'application/json' : 'image/png';
+        const url = URL.createObjectURL(new Blob([new Uint8Array(readBytes(name))], { type }));
+        urls.set(name, url);
+        return url;
+      },
+    });
+  }
+  registerArchiveAssets(assets, {
+    has: name => bytes.has(name),
+    readBytes,
+    readJson: name => json(readBytes(name), name),
+  });
+  function release() {
+    if (released) return;
+    released = true;
+    bytes.clear();
+    for (const url of urls.values()) URL.revokeObjectURL(url);
+    urls.clear();
+  }
   return { manifest, rig, assets, release };
 }
 

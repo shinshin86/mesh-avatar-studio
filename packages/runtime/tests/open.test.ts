@@ -22,11 +22,17 @@ test('archive input forms expose the same rig and asset keys as folder loading',
   const fetch = folderFetch(); vi.stubGlobal('fetch', fetch);
   const folder = await openAvatar(new URL('https://example.test/avatar'));
   for (const source of [archive, new Uint8Array(archive).buffer, new Blob([new Uint8Array(archive)])]) {
+    const create = vi.spyOn(URL, 'createObjectURL').mockClear();
     const loaded = await openAvatar(source);
     try {
       expect(loaded.manifest).toEqual(folder.manifest);
       expect(loaded.rig).toEqual(folder.rig);
       expect(Object.keys(loaded.assets).sort()).toEqual(Object.keys(folder.assets).sort());
+      expect('base.png' in loaded.assets && Object.hasOwn(loaded.assets, 'layers.json')).toBe(true);
+      expect(create).not.toHaveBeenCalled();
+      const image = loaded.assets['base.png'];
+      expect(loaded.assets['base.png']).toBe(image);
+      expect(create).toHaveBeenCalledTimes(1);
       expect(Object.values(loaded.assets).every(url => url.startsWith('blob:'))).toBe(true);
       expect(await openAvatar(loaded)).toBe(loaded);
     } finally { loaded.release(); }
@@ -62,7 +68,8 @@ test('fetches archive URLs with query strings and creates usable, revocable imag
   expect(await (await globalThis.fetch(loaded.assets['layers.json'])).json()).toEqual(decode('built/layers.json'));
   const revoke = vi.spyOn(URL, 'revokeObjectURL');
   loaded.release(); loaded.release();
-  expect(revoke).toHaveBeenCalledTimes(Object.keys(loaded.assets).length);
+  expect(revoke).toHaveBeenCalledTimes(2);
+  expect(() => loaded.assets['hairmask.png']).toThrow(/released/);
 });
 
 test('folder URLs preserve query parameters, cache versions and optional older metadata', async () => {
@@ -107,11 +114,14 @@ test('archives need a manifest and reject invalid content before making object U
   expect(create).not.toHaveBeenCalled();
 });
 
-test('object URL creation failure releases all URLs already allocated', async () => {
+test('release after object URL creation failure revokes all URLs already allocated', async () => {
   const create = vi.spyOn(URL, 'createObjectURL');
   create.mockReturnValueOnce('blob:first').mockImplementationOnce(() => { throw new Error('Allocation failed'); });
   const revoke = vi.spyOn(URL, 'revokeObjectURL');
-  await expect(openAvatar(archive)).rejects.toThrow('Allocation failed');
+  const loaded = await openAvatar(archive);
+  expect(loaded.assets['base.png']).toBe('blob:first');
+  expect(() => loaded.assets['layers.json']).toThrow('Allocation failed');
+  loaded.release();
   expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:first');
 });
 
@@ -119,15 +129,19 @@ test('loadMeshAvatar releases owned resources on destroy or failure but preserve
   const revoke = vi.spyOn(URL, 'revokeObjectURL');
   const avatar = await loadMeshAvatar({} as HTMLCanvasElement, archive, { manual: true });
   expect(createMeshAvatar).toHaveBeenCalledWith({}, { rig: avatar.package.rig, assets: avatar.package.assets, manual: true });
+  const url = avatar.package.assets['base.png'];
   avatar.destroy(); avatar.destroy();
-  expect(revoke).toHaveBeenCalledTimes(Object.keys(avatar.package.assets).length);
+  expect(revoke).toHaveBeenCalledExactlyOnceWith(url);
   revoke.mockClear();
   vi.mocked(createMeshAvatar).mockRejectedValueOnce(new Error('Canvas unavailable'));
   await expect(loadMeshAvatar({} as HTMLCanvasElement, archive)).rejects.toThrow('Canvas unavailable');
-  expect(revoke).toHaveBeenCalledTimes(Object.keys(avatar.package.assets).length);
+  expect(() => vi.mocked(createMeshAvatar).mock.calls.at(-1)![1].assets!['base.png']).toThrow(/released/);
   const shared = await openAvatar(archive), release = vi.spyOn(shared, 'release');
   const second = await loadMeshAvatar({} as HTMLCanvasElement, shared);
   second.destroy(); expect(release).not.toHaveBeenCalled();
+  vi.mocked(createMeshAvatar).mockRejectedValueOnce(new Error('Canvas unavailable'));
+  await expect(loadMeshAvatar({} as HTMLCanvasElement, shared)).rejects.toThrow('Canvas unavailable');
+  expect(release).not.toHaveBeenCalled();
   shared.release();
 });
 
