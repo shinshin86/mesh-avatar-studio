@@ -1,5 +1,11 @@
 # mesh-avatar
 
+## 0.11.1
+
+### Patch Changes
+
+- 7f2c437: Decode embedded .mavatar assets directly from memory so avatars render when Content Security Policy blocks blob URL requests.
+
 ## 0.11.0
 
 ### Minor Changes
