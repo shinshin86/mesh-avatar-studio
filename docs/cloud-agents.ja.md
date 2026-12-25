@@ -62,6 +62,8 @@ https://github.com/shinshin86/mesh-avatar-studio でこの画像をアバター�
 ページの中身
 <script type="module" src="https://cdn.jsdelivr.net/npm/mesh-avatar-element@0/dist/standalone.js"></script>
 <mesh-avatar src="./character.mavatar"></mesh-avatar>
+載せたページからファイルを読み込めないときは、代わりに .mavatar をページに埋め込む
+(リポジトリの docs/cloud-agents.ja.md の「ページからファイルを読み込めないとき」を参照)。
 表情を切り替えるボタンと、マイクで口を動かすボタンも付ける
 (リポジトリの packages/element/README.md に例がある)。
 
@@ -81,6 +83,42 @@ https://github.com/shinshin86/mesh-avatar-studio でこの画像をアバター�
 サービス専用の保存先へのコミットが必要な場合があるためです。「一切コミットしない」と広く禁止すると、
 手順6が止まることがあります。
 
+## ページからファイルを読み込めないとき
+
+サービスによっては、載せたページからの通信が止められます。その場合、プレビューでは動いた同じページでも、
+`src` で指定したアバターは表示されません。Muse の Space で、ページからの読み込みが止められた例があります。
+`.mavatar` をページの中に入れ、`load()` に渡すようエージェントに頼んでください。
+
+```html
+<script type="text/plain" id="avatar-data">AVATAR_BASE64</script>
+<mesh-avatar></mesh-avatar>
+<script type="module">
+import 'https://cdn.jsdelivr.net/npm/mesh-avatar-element@^0.6.2/dist/standalone.js';
+const base64 = document.querySelector('#avatar-data').textContent;
+const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+await document.querySelector('mesh-avatar').load(bytes);
+</script>
+```
+
+`AVATAR_BASE64` は、ファイルの中身を Base64 にした文字列に置き換えます。
+
+```sh
+node -e '
+const fs = require("node:fs");
+const [avatar, page] = process.argv.slice(1);
+const data = fs.readFileSync(avatar, "base64");
+fs.writeFileSync(page, fs.readFileSync(page, "utf8").replace("AVATAR_BASE64", data));
+' projects/<名前>.mavatar path/to/index.html
+```
+
+`import` と `load()` は、上の例のように同じモジュールスクリプトに書いてください。
+`load()` を呼ぶ時点で要素の準備が済んでいて、既定のサンプルのアバターを先に取りにいくこともありません。
+
+`mesh-avatar-element` は 0.6.2 以降が必要です。それより前の CDN 版は、通信が止められていると、
+埋め込んだアバターも表示できません。`@^0.6.2` と書けば、キャッシュに残った古い版が使われることはありません。
+`@0` では、数日間は古い版が使われることがあります。CDN のスクリプトも読み込めない場合は、
+[うまくいかないとき](#うまくいかないとき)にある方法で、手元でビルドしたファイルを使ってください。
+
 ## 絵の扱いとプライバシー
 
 絵はエージェントの提供元に送られます。描き分けを頼む場合は、画像生成にも送られます。
@@ -91,8 +129,11 @@ https://github.com/shinshin86/mesh-avatar-studio でこの画像をアバター�
 ## うまくいかないとき
 
 - **Chromium のダウンロードが失敗する:** 同じ版を、公式の別の配布元から取得するよう頼んでください。
-- **エージェントのコンピュータから CDN に接続できない:** リポジトリで `npm run build:element` を実行し、
-  `packages/element/dist/standalone.js` をページと一緒に置いて、CDN の URL の代わりに読み込ませてください。
+- **エージェントのコンピュータや載せたページから CDN に接続できない:** リポジトリで
+  `npm run build:runtime && npm run build:element` を実行し、`packages/element/dist/standalone.js` を
+  ページと一緒に置いて、CDN の URL の代わりに `./standalone.js` を読み込ませてください。
+- **プレビューでは動くのに、載せたページではアバターが表示されない:**
+  [ページからファイルを読み込めないとき](#ページからファイルを読み込めないとき)を参照してください。
 - **エージェントが操作するブラウザで WebGL2 が使えず、載せたページの表示を確かめられない:**
   載せる前に、Playwright の Chromium で同じページが動くことを確かめるよう頼んでください。
 - **ページの機能がスクリプトを実行できない(Grok Bot の Pages など):** そのページでは動かせません。

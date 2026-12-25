@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import { PNG } from 'pngjs';
 import { packAvatar } from '../packages/runtime/src/format/zip';
 import { sampleFiles } from '../packages/runtime/tests/avatar-fixture';
@@ -124,4 +125,35 @@ test('embedded archives render and release their images under connect-src none',
   expect(result.failure).toContain('WebGL2 is not available');
   expect(result.created).toBeGreaterThan(result.shared.created);
   expect(result.closed).toBe(result.created);
+});
+
+test('the documented embedded page renders with the standalone element under connect-src none', async ({ page }) => {
+  test.skip(!samplePresent, sampleSkipReason);
+  const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+  const examples = await Promise.all(['skills/create-avatar/SKILL.md', 'docs/cloud-agents.md', 'docs/cloud-agents.ja.md',
+    'docs/cloud-agents.zh.md'].map(async path => /```html\n([^`]*AVATAR_BASE64[^`]*)```/.exec(await read(path))?.[1]));
+  expect(examples[0]).toBeTruthy();
+  expect(new Set(examples).size).toBe(1);
+  const bundle = await read('packages/element/dist/standalone.js');
+  const requests: string[] = [];
+  // Use the unpublished build at the documented CDN URL, without sending any requests outside.
+  await page.route(/^https:/, route => {
+    const url = route.request().url();
+    requests.push(url);
+    return url.endsWith('/dist/standalone.js') ? route.fulfill({
+      contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: bundle,
+    }) : route.abort();
+  });
+  await page.route('**/embedded-page.html', route => route.fulfill({
+    contentType: 'text/html', headers: { 'Content-Security-Policy': "connect-src 'none'" },
+    body: `<!doctype html><script>violations = [];
+      document.addEventListener('securitypolicyviolation', event => violations.push(event.blockedURI));</script>
+      <style>mesh-avatar { width: 400px; }</style>${examples[0]!.replace('AVATAR_BASE64', markedArchive())}`,
+  }));
+  await page.goto('/embedded-page.html');
+  await expect.poll(() => page.evaluate(() => !!document.querySelector('mesh-avatar')?.avatar)).toBe(true);
+  const png = PNG.sync.read(await page.locator('mesh-avatar canvas').screenshot({ omitBackground: true }));
+  expect(png.data.some((value, index) => index % 4 === 3 && value > 0)).toBe(true);
+  expect(requests).toHaveLength(1);
+  expect(await page.evaluate(() => Reflect.get(window, 'violations'))).toEqual([]);
 });
