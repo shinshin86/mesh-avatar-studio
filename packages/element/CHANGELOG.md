@@ -1,5 +1,11 @@
 # mesh-avatar-element
 
+## 0.6.2
+
+### Patch Changes
+
+- ec08c9d: Rebuild the standalone bundle with mesh-avatar 0.11.1 so an embedded .mavatar passed to `load()` renders when Content Security Policy blocks blob URL requests.
+
 ## 0.6.1
 
 ### Patch Changes
