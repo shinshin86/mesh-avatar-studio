@@ -79,9 +79,41 @@ next to it as `character.mavatar`:
 <mesh-avatar src="./character.mavatar"></mesh-avatar>
 ```
 
+Some services stop a hosted page from making network requests, and the avatar then stays blank
+with `src`, even if the page worked in a preview. A Muse Space has blocked requests this way.
+In that case, put the avatar inside the page and pass it to `load()`:
+
+```html
+<script type="text/plain" id="avatar-data">AVATAR_BASE64</script>
+<mesh-avatar></mesh-avatar>
+<script type="module">
+import 'https://cdn.jsdelivr.net/npm/mesh-avatar-element@^0.6.2/dist/standalone.js';
+const base64 = document.querySelector('#avatar-data').textContent;
+const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+await document.querySelector('mesh-avatar').load(bytes);
+</script>
+```
+
+Replace `AVATAR_BASE64` with the file's contents, encoded as Base64:
+
+```sh
+node -e '
+const fs = require("node:fs");
+const [avatar, page] = process.argv.slice(1);
+const data = fs.readFileSync(avatar, "base64");
+fs.writeFileSync(page, fs.readFileSync(page, "utf8").replace("AVATAR_BASE64", data));
+' projects/<name>.mavatar path/to/index.html
+```
+
+Keep the import and `load()` in one module script, and keep `@^0.6.2`: earlier builds, which `@0`
+can still return from a cache, stay blank when requests are blocked. If the page cannot load
+scripts from the CDN either, run `npm run build:runtime && npm run build:element`, put
+`packages/element/dist/standalone.js` next to the page and import `./standalone.js` instead.
+
 Add buttons that switch expressions and one that moves the mouth with the microphone; see
-`packages/element/README.md`. Open the page yourself and check that the avatar appears and moves
-before you share it. If something fails, see "If something goes wrong" in `docs/cloud-agents.md`.
+`packages/element/README.md`. Open the hosted page yourself, not only a preview, and check that the
+avatar appears and moves before you share it. If something fails, see "If something goes wrong" in
+`docs/cloud-agents.md`.
 
 Otherwise, give the person the `.mavatar` file and the
 [Player](https://shinshin86.github.io/mesh-avatar-studio/play/), which opens it in Chrome or Edge

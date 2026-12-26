@@ -61,6 +61,8 @@ Steps
 Page contents
 <script type="module" src="https://cdn.jsdelivr.net/npm/mesh-avatar-element@0/dist/standalone.js"></script>
 <mesh-avatar src="./character.mavatar"></mesh-avatar>
+If the hosted page cannot load files, embed the .mavatar in the page instead: see
+"If the page cannot load files" in docs/cloud-agents.md in the repository.
 Add buttons to switch expressions and to move the mouth with the microphone
 (examples are in packages/element/README.md in the repository).
 
@@ -80,6 +82,42 @@ The commit rule names the Mesh Avatar Studio repository deliberately. Some hosti
 require commits to their own storage to publish a page; a blanket “never commit anything”
 can prevent step 6 from completing.
 
+## If the page cannot load files
+
+Some services stop a hosted page from making network requests. The avatar then stays blank
+with `src`, even if the same page worked in a preview. A Muse Space has blocked requests this way.
+Ask the agent to put the `.mavatar` inside the page and pass it to `load()`:
+
+```html
+<script type="text/plain" id="avatar-data">AVATAR_BASE64</script>
+<mesh-avatar></mesh-avatar>
+<script type="module">
+import 'https://cdn.jsdelivr.net/npm/mesh-avatar-element@^0.6.2/dist/standalone.js';
+const base64 = document.querySelector('#avatar-data').textContent;
+const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+await document.querySelector('mesh-avatar').load(bytes);
+</script>
+```
+
+Replace `AVATAR_BASE64` with the file's contents, encoded as Base64:
+
+```sh
+node -e '
+const fs = require("node:fs");
+const [avatar, page] = process.argv.slice(1);
+const data = fs.readFileSync(avatar, "base64");
+fs.writeFileSync(page, fs.readFileSync(page, "utf8").replace("AVATAR_BASE64", data));
+' projects/<name>.mavatar path/to/index.html
+```
+
+Keep the import and the `load()` call in the same module script, as above. The element is then
+ready when `load()` runs, and it does not request the default sample avatar first.
+
+This needs `mesh-avatar-element` 0.6.2 or later: earlier CDN builds stay blank even with an
+embedded avatar when requests are blocked. `@^0.6.2` never resolves to an older cached build,
+while `@0` can for several days. If the page cannot load scripts from the CDN either, use a
+local build as described in [If something goes wrong](#if-something-goes-wrong).
+
 ## Your illustration and privacy
 
 The illustration goes to the agent's provider. If you request drawn variants, it also goes
@@ -92,9 +130,12 @@ for yourself whether to make it public.
 
 - **Chromium download fails:** ask the agent to download the same version from another
   official distribution source.
-- **The agent's computer cannot reach the CDN:** run `npm run build:element` in the
-  repository, place `packages/element/dist/standalone.js` alongside the page and load that
-  local file instead of the CDN URL.
+- **The agent's computer or the hosted page cannot reach the CDN:** run
+  `npm run build:runtime && npm run build:element` in the repository, place
+  `packages/element/dist/standalone.js` alongside the page and load that local file
+  (`./standalone.js`) instead of the CDN URL.
+- **The avatar works in a preview but stays blank on the hosted page:** see
+  [If the page cannot load files](#if-the-page-cannot-load-files).
 - **The agent's interactive browser lacks WebGL2 and cannot check the hosted page:**
   ask it to verify the same page in Playwright Chromium before hosting it.
 - **The page feature cannot run scripts (such as Grok Bot's Pages):** the avatar cannot

@@ -59,6 +59,8 @@ Agent 会阅读仓库中的[创建虚拟形象的步骤](../skills/create-avatar
 页面内容
 <script type="module" src="https://cdn.jsdelivr.net/npm/mesh-avatar-element@0/dist/standalone.js"></script>
 <mesh-avatar src="./character.mavatar"></mesh-avatar>
+如果发布后的页面无法加载文件，请改为将 .mavatar 嵌入页面
+（见仓库中 docs/cloud-agents.zh.md 的“页面无法加载文件时”）。
 添加切换表情的按钮，以及通过麦克风控制嘴巴的按钮
 （仓库中的 packages/element/README.md 有示例）。
 
@@ -77,6 +79,41 @@ Agent 会阅读仓库中的[创建虚拟形象的步骤](../skills/create-avatar
 禁止提交的范围限定为 Mesh Avatar Studio 仓库。有些托管服务发布页面时，
 需要向服务自己的存储位置提交文件；笼统地要求“不要进行任何提交”可能会阻止步骤6完成。
 
+## 页面无法加载文件时
+
+有些服务会阻止发布后的页面发出网络请求。这时，即使同一页面在预览中正常，
+通过 `src` 指定的虚拟形象也不会显示。Muse 的 Space 中出现过请求被阻止的情况。
+请让 Agent 将 `.mavatar` 放入页面，并传给 `load()`：
+
+```html
+<script type="text/plain" id="avatar-data">AVATAR_BASE64</script>
+<mesh-avatar></mesh-avatar>
+<script type="module">
+import 'https://cdn.jsdelivr.net/npm/mesh-avatar-element@^0.6.2/dist/standalone.js';
+const base64 = document.querySelector('#avatar-data').textContent;
+const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+await document.querySelector('mesh-avatar').load(bytes);
+</script>
+```
+
+将 `AVATAR_BASE64` 替换为以 Base64 编码的文件内容：
+
+```sh
+node -e '
+const fs = require("node:fs");
+const [avatar, page] = process.argv.slice(1);
+const data = fs.readFileSync(avatar, "base64");
+fs.writeFileSync(page, fs.readFileSync(page, "utf8").replace("AVATAR_BASE64", data));
+' projects/<名称>.mavatar path/to/index.html
+```
+
+请像上例一样，将 `import` 和 `load()` 写在同一个模块脚本中。这样调用 `load()` 时元素已经就绪，
+也不会先请求默认的示例形象。
+
+需要 `mesh-avatar-element` 0.6.2 或更高版本。更早的 CDN 版本在请求被阻止时，
+即使嵌入了虚拟形象也无法显示。`@^0.6.2` 不会使用缓存中的旧版本，而 `@0` 在几天内仍可能使用旧版本。
+如果页面也无法从 CDN 加载脚本，请按[遇到问题时](#遇到问题时)的说明使用本地构建的文件。
+
 ## 插画与隐私
 
 插画会发送给 Agent 的服务提供方。请求绘制差分时，还会发送给图片生成服务。
@@ -86,8 +123,11 @@ Agent 会阅读仓库中的[创建虚拟形象的步骤](../skills/create-avatar
 ## 遇到问题时
 
 - **Chromium 下载失败：**让 Agent 从另一个官方分发源下载相同版本。
-- **Agent 的电脑无法连接 CDN：**在仓库中运行 `npm run build:element`，
-  将 `packages/element/dist/standalone.js` 与页面放在一起，加载该本地文件来替代 CDN URL。
+- **Agent 的电脑或发布后的页面无法连接 CDN：**在仓库中运行
+  `npm run build:runtime && npm run build:element`，将 `packages/element/dist/standalone.js`
+  与页面放在一起，加载该本地文件（`./standalone.js`）来替代 CDN URL。
+- **预览中正常，但发布后的页面不显示虚拟形象：**
+  见[页面无法加载文件时](#页面无法加载文件时)。
 - **Agent 操作的浏览器不支持 WebGL2，无法检查发布后的页面：**
   让它在发布前，先用 Playwright 的 Chromium 确认同一页面可以运行。
 - **页面功能不支持运行脚本（例如 Grok Bot 的 Pages）：**虚拟形象无法在其中运行。
