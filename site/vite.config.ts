@@ -7,6 +7,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { packProjectAvatar } from '../packages/runtime/src/format/project-archive';
 import { readAvatarFolder } from '../tools/avatar-files.mjs';
 import { mediapipeAssets } from '../src/server/mediapipe-assets';
+import { gnmAssets } from '../src/server/gnm-assets';
 
 const fromHere = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 // Forward slashes on every platform, as Vite matches deny patterns against normalized paths.
@@ -79,7 +80,7 @@ export default defineConfig({
   base,
   publicDir: false,
   // The Player page tracks the face in the browser with the same local MediaPipe files as Studio.
-  plugins: [react(), sampleAvatar(), socialImage(), mediapipeAssets(fromHere('..'), base)],
+  plugins: [react(), sampleAvatar(), socialImage(), mediapipeAssets(fromHere('..'), base), gnmAssets(fromHere('..'), base)],
   resolve: { alias: { 'mesh-avatar': fromHere('../packages/runtime/src/index.ts') } },
   server: {
     host: '127.0.0.1',

@@ -11,3 +11,4 @@ projects/
 work/
 native/target/
 samples/**/review/
+/vendor/gnm/model.tflite

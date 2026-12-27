@@ -5,6 +5,7 @@
   "type": "module",
   "workspaces": ["packages/*"],
   "scripts": {
+    "fetch:gnm": "node tools/fetch-gnm.mjs",
     "dev": "vite --host 127.0.0.1",
     "dev:site": "vite --config site/vite.config.ts",
     "build:site": "tsc -p site/tsconfig.json && vite build --config site/vite.config.ts",
@@ -29,6 +30,7 @@
     "create": "node tools/create.mjs"
   },
   "dependencies": {
+    "@litertjs/core": "2.6.0",
     "@mediapipe/tasks-vision": "0.10.21",
     "mesh-avatar": "*",
     "react": "^19.1.0",

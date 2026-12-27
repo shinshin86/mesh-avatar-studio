@@ -121,3 +121,79 @@ test('microphone speech starts on voice, holds through short gaps and releases d
   expect(mic.sample(1, 510).speaking).toBe(false);
   mic.stop();
 });
+
+test.each(['gpu', 'missing', 'load', 'accuracy', 'slow', 'runtime'])('GNM %s keeps the stream and resumes MediaPipe once', async reason => {
+  const { stream, track } = media(), gnm = worker(), mp = worker(), changed = vi.fn(), result = vi.fn(), state = vi.fn();
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => stream } });
+  createWorker.mockReturnValueOnce(gnm).mockReturnValueOnce(mp);
+  const source = video(), capture = new CameraCapture(source, result, state, '/mp', changed);
+  capture.setEngine('gnm'); capture.setBodyTracking(true);
+  await capture.start('');
+  expect(createWorker).toHaveBeenCalledWith('/gnm/gnm-worker.js');
+  capture.setBodyTracking(true);
+  expect(gnm.postMessage.mock.calls).toEqual([[{ type: 'init' }]]);
+  gnm.onmessage({ data: { type: 'error', reason } });
+  gnm.onmessage({ data: { type: 'error', reason } });
+  gnm.onmessage({ data: { type: 'result', result: empty, elapsed: 1 } });
+  expect(result).not.toHaveBeenCalled();
+  expect(changed.mock.calls).toEqual([['gnm', null], ['mediapipe', reason]]);
+  expect(gnm.terminate).toHaveBeenCalledOnce();
+  expect(createWorker).toHaveBeenLastCalledWith('/mp');
+  expect(mp.postMessage.mock.calls).toEqual([[{ type: 'init', bodyTracking: true }]]);
+  expect(source.srcObject).toBe(stream); expect(track.stop).not.toHaveBeenCalled();
+  mp.onerror();
+  expect(state).toHaveBeenLastCalledWith('modelError');
+  expect(createWorker).toHaveBeenCalledTimes(2); expect(track.stop).toHaveBeenCalledOnce();
+});
+
+test('switch during permission and running, release stale bitmap and ignore late worker events', async () => {
+  const { stream, track } = media(), mp = worker(), gnm = worker(), changed = vi.fn();
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => stream } });
+  const bitmap = { close: vi.fn() };
+  vi.stubGlobal('createImageBitmap', async () => bitmap);
+  createWorker.mockReturnValueOnce(gnm).mockReturnValueOnce(mp);
+  const capture = new CameraCapture(video(), vi.fn(), vi.fn(), undefined, changed);
+  const pending = capture.start(''); capture.setEngine('gnm'); await pending;
+  gnm.onmessage({ data: { type: 'ready', delegate: 'GPU' } });
+  gnm.onmessage({ data: { type: 'tick' } });
+  capture.setEngine('mediapipe'); await Promise.resolve();
+  expect(bitmap.close).toHaveBeenCalledOnce();
+  expect(track.stop).not.toHaveBeenCalled();
+  expect(mp.postMessage.mock.calls).toEqual([[{ type: 'init' }]]);
+  capture.stop(); gnm.onerror(); mp.onerror();
+  expect(changed.mock.calls).toEqual([['gnm', null], ['mediapipe', null]]);
+  expect(track.stop).toHaveBeenCalledOnce();
+});
+
+test('GNM timeout uses the loading fallback and a missing worker identifies a model-free build', async () => {
+  vi.useFakeTimers();
+  try {
+    const { stream } = media(), changed = vi.fn(), thread = worker();
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => stream } });
+    vi.stubGlobal('fetch', async () => ({ status: 404 }));
+    createWorker.mockImplementation(worker).mockReturnValueOnce(thread);
+    const capture = new CameraCapture(video(), vi.fn(), vi.fn(), undefined, changed);
+    capture.setEngine('gnm'); await capture.start(''); thread.onerror();
+    await Promise.resolve();
+    expect(changed).toHaveBeenLastCalledWith('mediapipe', 'missing');
+    capture.setEngine('gnm'); vi.runOnlyPendingTimers();
+    expect(changed).toHaveBeenLastCalledWith('mediapipe', 'load');
+    capture.stop();
+  } finally { vi.useRealTimers(); }
+});
+
+test('GNM worker error after ready is a runtime failure without probing the model', async () => {
+  const { stream, track } = media(), gnm = worker(), mp = worker(), changed = vi.fn(), request = vi.fn();
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => stream } });
+  vi.stubGlobal('fetch', request);
+  createWorker.mockReturnValueOnce(gnm).mockReturnValueOnce(mp);
+  const capture = new CameraCapture(video(), vi.fn(), vi.fn(), undefined, changed);
+  capture.setEngine('gnm'); await capture.start('');
+  gnm.onmessage({ data: { type: 'ready', delegate: 'GPU' } });
+  gnm.onerror();
+  expect(changed).toHaveBeenLastCalledWith('mediapipe', 'runtime');
+  expect(request).not.toHaveBeenCalled();
+  expect(mp.postMessage).toHaveBeenCalledWith({ type: 'init' });
+  expect(track.stop).not.toHaveBeenCalled();
+  capture.stop();
+});
