@@ -38,6 +38,14 @@ export const lipSyncText = {
     file: '预览本地音频文件', noFile: '未选择音频', stop: '停止音频预览',
     hint: '保存或导出时，设置将包含在虚拟形象中。所选音频仅在此浏览器中播放。', error: '无法播放此音频文件。',
   },
+  pt: {
+    movementTitle: 'Estilo do movimento da boca', calm: 'Relaxado', default: 'Padrão', lively: 'Ágil', subtle: 'Discreto', big: 'Expressivo', custom: 'Personalizado',
+    demoHint: 'Escolha um estilo para ver falando.', granularity: 'Movimento da boca', granularityLow: 'Relaxado', granularityHigh: 'Ágil',
+    openness: 'Tamanho da boca', opennessLow: 'Pequeno', opennessHigh: 'Grande', closeSpeed: 'Fechamento', closeSpeedLow: 'Suave', closeSpeedHigh: 'Seco',
+    advanced: 'Ajuste fino', title: 'Boca falando com áudio',
+    file: 'Testar um arquivo de áudio local', noFile: 'Nenhum áudio selecionado', stop: 'Parar teste de áudio',
+    hint: 'As configurações entram no avatar ao salvar ou exportar. O áudio selecionado fica neste navegador.', error: 'Não deu para tocar este arquivo de áudio.',
+  },
 };
 
 export function LipSyncSettings({ value, onChange, avatar, onPreview, onDemo }: {
