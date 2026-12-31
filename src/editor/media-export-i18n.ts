@@ -50,6 +50,22 @@ export const mediaExportText = {
     audioTooLong: '请选择不超过 60 秒的音频文件。',
     expressions: { neutral: '默认', smile: '微笑', shy: '害羞', surprise: '惊讶', halfLidded: '半睁眼', angry: '生气', sad: '悲伤', wink: '眨单眼' },
   },
+  pt: {
+    resolution: 'Altura', background: 'Fundo', transparent: 'Transparente',
+    green: 'Fundo verde', white: 'Branco', custom: 'Cor personalizada', color: 'Cor do fundo', expression: 'Expressão',
+    settings: 'Usa a pose, camadas, iluminação e boca falando da prévia.',
+    images: 'Imagens', png: 'Exportar PNG', zip: 'Exportar todas as COUNT expressões (ZIP)',
+    video: 'Vídeo', mode: 'Fonte', idle: 'Animação parado', motion: 'Movimento embutido', kana: 'Boca falando em kana', audio: 'Áudio local',
+    duration: 'Duração (segundos)', motionName: 'Movimento', text: 'Kana japonês', speed: 'Velocidade (sílabas por segundo)',
+    file: 'Arquivo de áudio', audioLimit: 'Até 60 segundos. O áudio fica neste navegador e entra no WebM.',
+    fps: 'Quadros por segundo', webm: 'Exportar WebM',
+    compatibility: 'Chrome e Edge gravam WebM transparente. Use um tocador ou editor com suporte a alfa em WebM para manter o fundo transparente. Fundos sólidos funcionam em mais tocadores.',
+    unsupported: 'Este navegador não grava WebM com estas configurações. Você ainda pode exportar PNG e ZIP.',
+    exporting: 'Exportando…', progress: 'Progresso da exportação', cancel: 'Cancelar', canceling: 'Cancelando…',
+    canceled: 'Exportação cancelada.', done: 'Download iniciado.', failed: 'Não deu para exportar o arquivo. Confira as configurações e tente de novo.',
+    audioTooLong: 'Escolha um arquivo de áudio de 60 segundos ou menos.',
+    expressions: { neutral: 'Neutro', smile: 'Sorriso', shy: 'Vergonha', surprise: 'Surpresa', halfLidded: 'Meio fechado', angry: 'Bravo', sad: 'Triste', wink: 'Piscadinha' },
+  },
 } satisfies Record<Language, { expressions: Record<LiveExpression, string>; [key: string]: string | Record<LiveExpression, string> }>;
 
 export const localizedMotion: Record<Language, Record<string, string>> = {
@@ -64,5 +80,10 @@ export const localizedMotion: Record<Language, Record<string, string>> = {
     nod: '点头', tilt: '歪头', think: '思考', giggle: '轻笑', surprise: '惊讶', shy: '害羞', no: '摇头', wink: '眨单眼',
     greet: '打招呼', lookAround: '环顾四周', glance: '侧目', sway: '摇摆', sigh: '叹气', doze: '打瞌睡', stretch: '伸懒腰',
     lean: '探头张望', hum: '侧耳倾听', tap: '轻敲', readNote: '读稿', waiting: '坐立不安', spaceOut: '发呆',
+  },
+  pt: {
+    nod: 'acenar sim', tilt: 'inclinar a cabeça', think: 'pensar', giggle: 'rir baixinho', surprise: 'surpreender-se', shy: 'envergonhar-se', no: 'acenar não', wink: 'piscar',
+    greet: 'cumprimentar', lookAround: 'olhar em volta', glance: 'olhar de lado', sway: 'balançar', sigh: 'suspirar', doze: 'cochilar', stretch: 'espreguiçar',
+    lean: 'inclinar-se para perto', hum: 'escutar', tap: 'bater o dedo', readNote: 'ler anotação', waiting: 'esperar inquieto', spaceOut: 'viajar na maionese',
   },
 };

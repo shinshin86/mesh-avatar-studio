@@ -40,4 +40,18 @@ const zh: typeof en = {
   playbackOnly: '缺少原图：仅支持播放，无法编辑或重新生成图层。',
   playbackBadge: '仅播放', imported: '已导入：', noSourceHelp: '即使不包含原图，文件仍保留图层图像。',
 };
-export const archiveText = { en, ja, zh };
+const pt: typeof en = {
+  exportTitle: 'Exportar', mediaTab: 'Imagens e vídeo', exportButton: 'Baixar .mavatar', saveExport: 'Salvar e exportar',
+  includeSource: 'Incluir imagem fonte', sourceHelp: 'Inclua a ilustração original para editar este avatar no Studio depois.',
+  savedHelp: 'Exporta o rig salvo, as camadas montadas e as expressões desenhadas.',
+  originalHelp: 'Exporta os arquivos originais. Edições nesta tela somente leitura não entram.',
+  saveHelp: 'Suas edições atuais serão salvas antes de exportar.',
+  rebuildHelp: 'Os contornos mudaram. Remonte as camadas antes de exportar suas edições.',
+  exportUnavailable: 'Exportar precisa do servidor de desenvolvimento local ou de uma pasta aberta no navegador.',
+  importTitle: 'Importar .mavatar', importHelp: 'Escolha um arquivo ou solte aqui. Um novo projeto local será criado.',
+  importUnavailable: 'Importar precisa do servidor de desenvolvimento local (npm run dev).',
+  archiveFile: 'Arquivo do avatar', busy: 'Trabalhando…', failed: 'Não deu para transferir o avatar.', dismiss: 'Dispensar',
+  playbackOnly: 'Imagem fonte faltando: só reprodução. Editar e remontar não estão disponíveis.',
+  playbackBadge: 'Só reprodução', imported: 'Importado:', noSourceHelp: 'As imagens montadas continuam no arquivo mesmo sem a imagem fonte.',
+};
+export const archiveText = { en, ja, zh, pt };
