@@ -155,6 +155,8 @@ Studio 上部の「書き出す」を開き、「.mavatar」タブを選びま�
 
 [Player](https://shinshin86.github.io/mesh-avatar-studio/ja/play/) では、顔の追従、マイクでの口パク、表情、ライティングをすべてブラウザ内で動かせます。サンプルか自分の `.mavatar` ファイルを開いて使い、ファイルはアップロードされません。OBS用URLはないため、「アバターウィンドウを開く」(Chrome か Edge)を押し、そのウィンドウを緑の背景にして OBS の「ウィンドウキャプチャ」で取り込み、クロマキーで抜いてください。透明な背景、OBS の「ブラウザ」ソース、他のアプリからの表情の切り替えを使うときは、Studio の配信画面を使います。
 
+Studio の配信画面と Player では、「顔の追跡」で標準の MediaPipe から「GNM(実験的)」に切り替えられます。GNM には WebGPU が必要で、初回に約45 MB を読み込みます。手元で使う場合は、起動やビルドの前に `npm run fetch:gnm` を実行してください。[GNM のモデルと LiteRT.js](vendor/gnm/README.md) のライセンスは Apache License 2.0 です。
+
 ## 実験的なネイティブ版
 
 Rust版のランタイム、PNGレンダラー、macOS向けの透明なデスクトップアバターを開発しています。
@@ -182,4 +184,4 @@ JavaScript版と同じ `.mavatar` ファイルとビルド済みプロジェク�
 
 サンプルのキャラクター「ミコ」(`samples/miko-qipao/`)は MIT License の対象外です。ミコは AITuber OnAir のキャラクター(© Yuki Shindo (AITuber OnAir))で、画像は[ミコ キャラクター利用ガイドライン](https://miko.aituberonair.com/#terms)に従って提供しています。概要は [samples/miko-qipao/MIKO_ASSET_TERMS.md](samples/miko-qipao/MIKO_ASSET_TERMS.md) を参照してください。自分の作品の一部として利用・改変できますが、画像だけを単体で配布したり、素材集として配布したりすることはできません。このプロジェクトは AITuber OnAir の公式製品ではありません。
 
-顔の追跡と実験的な体の追跡には [MediaPipe](https://github.com/google-ai-edge/mediapipe)(`@mediapipe/tasks-vision` と、`vendor/mediapipe/` の Face Landmarker と Pose Landmarker lite のモデル)を使っています。© The MediaPipe Authors、Apache License 2.0 です。[vendor/mediapipe/LICENSE](vendor/mediapipe/LICENSE) を参照してください。
+標準の顔の追跡と実験的な体の追跡には [MediaPipe](https://github.com/google-ai-edge/mediapipe)(`@mediapipe/tasks-vision` と、`vendor/mediapipe/` の Face Landmarker と Pose Landmarker lite のモデル)を使っています。© The MediaPipe Authors、Apache License 2.0 です。[vendor/mediapipe/LICENSE](vendor/mediapipe/LICENSE) を参照してください。

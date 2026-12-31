@@ -1,3 +1,4 @@
+import { checkGnm } from './gnm';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -465,5 +466,12 @@ test('live expression sprites reach late and reloaded streams and expire after L
   await page.close();
   await expect(canvas).toHaveAttribute('data-expression', 'neutral');
   await expect(late.locator('#avatar')).toHaveAttribute('data-expression', 'neutral');
+  expect(outside).toEqual([]);
+});
+
+test('GNM loads on demand and returns to MediaPipe on accuracy failure', async ({ page, context }) => {
+  const outside = await guardNetwork(context);
+  await syntheticMedia(page); await stubTracker(page);
+  await checkGnm(page, () => ready(page, '/live.html'), true);
   expect(outside).toEqual([]);
 });

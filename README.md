@@ -235,6 +235,10 @@ window** (Chrome or Edge) and add that window to OBS with **Window Capture** on 
 background and a Chroma Key filter. Transparency, the OBS Browser Source and switching
 expressions from other apps need Studio's Live page.
 
+In Studio Live and Player, **Face tracking** defaults to MediaPipe. Select **GNM (experimental)**
+to try Google GNM with WebGPU (about 45 MB on first use). For a local build, run
+`npm run fetch:gnm` first. The [GNM model and LiteRT.js](vendor/gnm/README.md) use Apache License 2.0.
+
 ## Experimental native runtime
 
 A Rust runtime, PNG renderer and transparent macOS desktop avatar are available in
@@ -274,6 +278,6 @@ character of AITuber OnAir, © Yuki Shindo (AITuber OnAir), and her images are p
 and modified as part of your own works, but not redistributed on their own or as an asset
 collection. This project is not an official AITuber OnAir product.
 
-Face tracking and the experimental body tracking use [MediaPipe](https://github.com/google-ai-edge/mediapipe)
+Default face tracking and experimental body tracking use [MediaPipe](https://github.com/google-ai-edge/mediapipe)
 (`@mediapipe/tasks-vision` and the Face Landmarker and Pose Landmarker lite models in `vendor/mediapipe/`), © The MediaPipe Authors, licensed under the
 Apache License 2.0; see [vendor/mediapipe/LICENSE](vendor/mediapipe/LICENSE).

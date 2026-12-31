@@ -15,6 +15,9 @@ on:
       - 'src/editor/Icon.tsx'
       - 'src/server/mediapipe-assets.ts'
       - 'vendor/mediapipe/**'
+      - 'vendor/gnm/**'
+      - 'src/server/gnm-assets.ts'
+      - 'tools/fetch-gnm.mjs'
       - 'package-lock.json'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
@@ -46,6 +49,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Fetch and verify GNM model
+        run: npm run fetch:gnm
 
       - name: Build landing page
         run: npm run build:site

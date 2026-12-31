@@ -1,3 +1,4 @@
+import { FaceEngineControl, useFaceEngine } from '../../../src/live/FaceEngineControl';
 import { ExpressionButtons, expressionLabel } from '../../../src/live/ExpressionButtons';
 import { colorHex, LIVE_EXPRESSIONS, loadMeshAvatar, type AvatarExpressionInfo, type MeshAvatar, type VoiceVowel } from 'mesh-avatar';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
@@ -62,6 +63,7 @@ export function PlayerApp({ language }: { language: PlayerLanguage }) {
   const avatarRef = useRef<MeshAvatar | null>(null);
   const lightRef = useRef(lighting); lightRef.current = lighting;
   const pose = useRef(new FacePose());
+  const selection = useFaceEngine(() => { pose.current.reset(); setCalibrated(false); });
   const controls = useRef({ options, gain, micState, detectVowels }); controls.current = { options, gain, micState, detectVowels };
   const refreshDevices = () => { void navigator.mediaDevices?.enumerateDevices().then(setDevices).catch(() => undefined); };
 
@@ -70,7 +72,7 @@ export function PlayerApp({ language }: { language: PlayerLanguage }) {
     if (!popup) stage.current?.prepend(canvas);
   }, [canvas, popup]);
   useEffect(() => {
-    const capture = new CameraCapture(video.current!, (result, now) => pose.current.update(result, now), state => { setCameraState(state); if (state !== 'running') setTracking(false); }, WORKER_URL);
+    const capture = new CameraCapture(video.current!, (result, now) => pose.current.update(result, now), state => { setCameraState(state); if (state !== 'running') setTracking(false); }, WORKER_URL, selection.changed, `${import.meta.env.BASE_URL}gnm/gnm-worker.js`);
     const mic = new MicrophoneCapture(setMicState);
     camera.current = capture; microphone.current = mic;
     refreshDevices(); navigator.mediaDevices?.addEventListener('devicechange', refreshDevices);
@@ -235,11 +237,12 @@ export function PlayerApp({ language }: { language: PlayerLanguage }) {
         <small><a href={STUDIO_URL}>{t.makeOwn}</a></small>
       </section>
       <section><h2>{t.camera}</h2><label>{t.device}<select aria-label={t.camera} value={cameraId} disabled={cameraActive} onChange={event => setCameraId(event.target.value)}><option value="">{t.defaultDevice}</option>{devices.filter(device => device.kind === 'videoinput' && device.deviceId).map((device, i) => <option key={device.deviceId} value={device.deviceId}>{device.label || `${t.camera} ${i + 1}`}</option>)}</select></label>
+        <FaceEngineControl t={t} camera={camera} state={cameraState} selection={selection} player />
         <div className="live-buttons"><button className="live-primary" disabled={!cameraActive && viewState !== 'ready'} onClick={() => {
           setCalibrated(false); pose.current.reset();
           if (cameraActive) camera.current?.stop(); else void camera.current?.start(cameraId).then(refreshDevices);
         }}>{cameraActive ? t.stop : t.start}</button><button disabled={!tracking} onClick={() => setCalibrated(pose.current.calibrate(performance.now()))}>{t.calibrate}</button></div>
-        <p role="status" data-testid="tracking-status" data-state={status}>{t[status]}</p>
+        <p role="status" data-testid="tracking-status" data-state={status}>{status === 'starting' && selection.engine === 'gnm' ? t.gnmStarting : t[status]}</p>
         {backgroundStatus && <p role="alert" className="live-error">{t[backgroundStatus]}</p>}
         <small>{calibrated ? t.calibrated : t.calibrateHint}</small>
         <label className="live-check"><input type="checkbox" checked={options.mirror} onChange={event => setOptions(current => ({ ...current, mirror: event.target.checked }))} />{t.mirror}</label>

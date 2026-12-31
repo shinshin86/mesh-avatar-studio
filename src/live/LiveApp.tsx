@@ -1,3 +1,4 @@
+import { FaceEngineControl, useFaceEngine } from './FaceEngineControl';
 import { LightingControls, LightHandle, lightingText } from '../lighting/Controls';
 import { colorHex, LIVE_EXPRESSIONS, type AvatarExpressionInfo, type MeshAvatar, type VoiceVowel } from 'mesh-avatar';
 import { loadLighting, saveLighting } from '../lighting/storage';
@@ -50,11 +51,12 @@ export function LiveApp() {
   const lightRef = useRef(settings.lighting); lightRef.current = settings.lighting;
   const overlaysRef = useRef(settings.overlays); overlaysRef.current = settings.overlays;
   const pose = useRef(new FacePose());
+  const selection = useFaceEngine(() => { pose.current.reset(); setCalibrated(false); });
   const controls = useRef({ options, gain, micState, cameraState, detectVowels });
   controls.current = { options, gain, micState, cameraState, detectVowels };
   const refreshDevices = () => { void navigator.mediaDevices?.enumerateDevices().then(setDevices).catch(() => undefined); };
   useEffect(() => {
-    const capture = new CameraCapture(video.current!, (result, now) => pose.current.update(result, now), state => { setCameraState(state); if (state !== 'running') setTracking(false); });
+    const capture = new CameraCapture(video.current!, (result, now) => pose.current.update(result, now), state => { setCameraState(state); if (state !== 'running') setTracking(false); }, undefined, selection.changed);
     const mic = new MicrophoneCapture(setMicState);
     camera.current = capture; microphone.current = mic;
     refreshDevices(); navigator.mediaDevices?.addEventListener('devicechange', refreshDevices);
@@ -173,20 +175,21 @@ export function LiveApp() {
     <aside className="live-controls">
       {duplicatePage && <p role="alert" className="live-warning" data-testid="duplicate-live-page">{t.duplicatePage}</p>}
       <section><h2>{t.camera}</h2><label>{t.device}<select aria-label={t.camera} value={cameraId} disabled={cameraActive} onChange={event => setCameraId(event.target.value)}><option value="">{t.defaultDevice}</option>{devices.filter(device => device.kind === 'videoinput' && device.deviceId).map((device, i) => <option key={device.deviceId} value={device.deviceId}>{device.label || `${t.camera} ${i + 1}`}</option>)}</select></label>
+        <FaceEngineControl t={t} camera={camera} state={cameraState} selection={selection} />
         <div className="live-buttons"><button className="live-primary" disabled={!cameraActive && viewState !== 'ready'} onClick={() => {
           setCalibrated(false); pose.current.reset();
           if (cameraActive) camera.current?.stop(); else void camera.current?.start(cameraId).then(refreshDevices);
         }}>{cameraActive ? t.stop : t.start}</button><button disabled={!tracking} onClick={() => setCalibrated(pose.current.calibrate(performance.now()))}>{t.calibrate}</button></div>
-        <p role="status" data-testid="tracking-status" data-state={status}>{t[status]}</p>
+        <p role="status" data-testid="tracking-status" data-state={status}>{status === 'starting' && selection.engine === 'gnm' ? t.gnmStarting : t[status]}</p>
         {backgroundStatus && <p role="alert" className="live-error" data-testid="background-status">{t[backgroundStatus]}</p>}
         <small>{calibrated ? t.calibrated : t.calibrateHint}</small>
-        <label className="live-check"><input data-testid="body-tracking-toggle" type="checkbox" checked={!!options.bodyTracking} onChange={event => {
+        <label className="live-check"><input data-testid="body-tracking-toggle" type="checkbox" disabled={selection.engine === 'gnm'} checked={selection.engine === 'mediapipe' && !!options.bodyTracking} onChange={event => {
           const enabled = event.target.checked; setOptions(current => ({ ...current, bodyTracking: enabled })); camera.current?.setBodyTracking(enabled);
         }} />{t.bodyTracking}</label>
-        {support && <div className="live-body-support" data-testid="body-support">
+        {selection.engine === 'mediapipe' && support && <div className="live-body-support" data-testid="body-support">
           <small data-testid="body-follows">{t.follows}: {followed.join(' · ')}</small>
           {missing.length > 0 && <small data-testid="body-missing">{t.missingParts.replace('{parts}', missing.join(' · '))}</small>}
-        </div>}<small>{t.bodyTrackingHint}</small>
+        </div>}<small>{selection.engine === 'gnm' ? t.gnmBody : t.bodyTrackingHint}</small>
         <label className="live-check"><input type="checkbox" checked={options.mirror} onChange={event => setOptions(current => ({ ...current, mirror: event.target.checked }))} />{t.mirror}</label>
         <label>{t.sensitivity}<input type="range" min="0.25" max="2" step="0.05" value={options.sensitivity} onChange={event => setOptions(current => ({ ...current, sensitivity: Number(event.target.value) }))} /></label>
         <label>{t.smoothing}<input type="range" min="0" max="1" step="0.05" value={options.smoothing} onChange={event => setOptions(current => ({ ...current, smoothing: Number(event.target.value) }))} /></label>

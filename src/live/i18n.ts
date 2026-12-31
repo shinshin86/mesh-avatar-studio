@@ -1,4 +1,10 @@
 export const liveEn = {
+  faceEngine: 'Face tracking', mediaPipe: 'MediaPipe (default)', gnm: 'GNM (experimental)',
+  gnmHint: 'Google GNM loads about 45 MB and requires WebGPU. Vertical gaze is unavailable.',
+  gnmTime: 'Average per frame: {ms} ms', gnmStarting: 'Loading GNM…', gnmBody: 'Body tracking requires MediaPipe.',
+  gnmFallback: 'Switched to MediaPipe.', gpu: 'GNM requires hardware-accelerated WebGPU.',
+  missing: 'GNM files are missing. Run npm run fetch:gnm.', gnmMissingSite: 'This site does not provide GNM.',
+  load: 'GNM could not load.', accuracy: 'GNM failed its accuracy check.', slow: 'GNM fell below 15 fps.', runtime: 'GNM stopped unexpectedly.',
   title: 'Live', back: 'Back to editor', camera: 'Camera', device: 'Device', defaultDevice: 'Default device',
   start: 'Start camera', stop: 'Stop camera', calibrate: 'Calibrate', calibrated: 'Neutral pose saved',
   calibrateHint: 'Look straight at the camera with relaxed eyes and a closed mouth, then calibrate.',
@@ -36,6 +42,12 @@ export const liveEn = {
   presetHint: 'Save stores the current lighting in that slot. While this page is focused, Shift+1–8 apply presets. Other apps can send {"preset": 1} to the URL below with the same token as expressions.',
 };
 const liveJa: typeof liveEn = {
+  faceEngine: '顔の追跡', mediaPipe: 'MediaPipe(標準)', gnm: 'GNM(実験的)',
+  gnmHint: 'Google GNM を使うには WebGPU が必要です。約45 MB を読み込みます。視線は上下に動きません。',
+  gnmTime: '1コマ平均 {ms} ms', gnmStarting: 'GNM を読み込み中…', gnmBody: '体の動きは MediaPipe でのみ認識できます。',
+  gnmFallback: 'MediaPipe に戻しました。', gpu: 'GNM に必要な WebGPU のハードウェア支援が使えません。',
+  missing: 'GNM のファイルがありません。npm run fetch:gnm を実行してください。', gnmMissingSite: 'このサイトでは GNM を配布していません。',
+  load: 'GNM を読み込めませんでした。', accuracy: 'GNM の精度チェックに失敗しました。', slow: 'GNM の処理速度が毎秒15コマを下回りました。', runtime: 'GNM の処理中にエラーが発生しました。',
   title: '配信', back: 'エディタに戻る', camera: 'カメラ', device: 'デバイス', defaultDevice: '既定のデバイス',
   start: 'カメラを開始', stop: 'カメラを停止', calibrate: '正面の姿勢を登録', calibrated: '正面の姿勢を登録しました',
   calibrateHint: '目と口の力を抜き、口を閉じてカメラに正面を向いた状態で登録してください。',
@@ -73,6 +85,12 @@ const liveJa: typeof liveEn = {
   presetHint: '「保存」で今のライティングをその枠に保存します。この画面を操作している間は、Shift+1〜8でプリセットを呼び出せます。他のアプリからは、表情と同じトークンを付けて下のURLに {"preset": 1} を送ります。',
 };
 const liveZh: typeof liveEn = {
+  faceEngine: '面部追踪', mediaPipe: 'MediaPipe（默认）', gnm: 'GNM（实验性）',
+  gnmHint: 'Google GNM 需要 WebGPU，加载约 45 MB 的文件。暂不支持上下移动视线。',
+  gnmTime: '平均每帧 {ms} ms', gnmStarting: '正在加载 GNM…', gnmBody: '只有 MediaPipe 支持身体追踪。',
+  gnmFallback: '已切回 MediaPipe。', gpu: 'GNM 需要支持硬件加速的 WebGPU。',
+  missing: '缺少 GNM 文件。请运行 npm run fetch:gnm。', gnmMissingSite: '此网站不提供 GNM。',
+  load: '无法加载 GNM。', accuracy: 'GNM 精度检查未通过。', slow: 'GNM 处理速度低于每秒 15 帧。', runtime: 'GNM 运行出错。',
   title: '直播', back: '返回编辑器', camera: '摄像头', device: '设备', defaultDevice: '默认设备',
   start: '启动摄像头', stop: '停止摄像头', calibrate: '校准', calibrated: '已保存中立姿态',
   calibrateHint: '正视摄像头，放松眼睛并闭上嘴，然后校准。',
@@ -110,6 +128,12 @@ const liveZh: typeof liveEn = {
   presetHint: '“保存”会把当前光照存入该栏位。在此页面操作时，可用 Shift+1–8 应用预设。其他应用可附上与表情相同的令牌，向下方 URL 发送 {"preset": 1}。',
 };
 const livePt: typeof liveEn = {
+  faceEngine: 'Acompanhamento do rosto', mediaPipe: 'MediaPipe (padrão)', gnm: 'GNM (experimental)',
+  gnmHint: 'O Google GNM carrega cerca de 45 MB e precisa de WebGPU. O olhar não se move para cima nem para baixo.',
+  gnmTime: 'Média por quadro: {ms} ms', gnmStarting: 'Carregando GNM…', gnmBody: 'O acompanhamento do corpo precisa do MediaPipe.',
+  gnmFallback: 'Voltamos para o MediaPipe.', gpu: 'O GNM precisa de WebGPU com aceleração de hardware.',
+  missing: 'Faltam os arquivos do GNM. Execute npm run fetch:gnm.', gnmMissingSite: 'Este site não oferece o GNM.',
+  load: 'Não deu para carregar o GNM.', accuracy: 'O GNM não passou no teste de precisão.', slow: 'O GNM ficou abaixo de 15 fps.', runtime: 'O GNM parou de repente.',
   title: 'Live', back: 'Voltar ao editor', camera: 'Câmera', device: 'Aparelho', defaultDevice: 'Aparelho padrão',
   start: 'Ligar câmera', stop: 'Desligar câmera', calibrate: 'Calibrar', calibrated: 'Pose neutra salva',
   calibrateHint: 'Olhe direto para a câmera, olhos relaxados e boca fechada, depois calibre.',

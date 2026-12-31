@@ -4,6 +4,7 @@ import { PARAMS } from '../../packages/runtime/src/index';
 export { audioLevel as rmsLevel } from '../../packages/runtime/src/engine/vowel-detector';
 
 export interface FaceResult {
+  signedShapes?: true;
   body?: BodyResult | null;
   faceLandmarks: unknown[][];
   faceBlendshapes: { categories: { categoryName: string; score: number }[] }[];
@@ -29,7 +30,7 @@ export function readFace(result: FaceResult): RawFace | null {
   const degrees = 180 / Math.PI;
   return { yaw: Math.atan2(m[8], m[10]) * degrees, pitch: Math.asin(clamp(-m[9], -1, 1)) * degrees,
     roll: Math.atan2(m[1], m[5]) * degrees,
-    shapes: Object.fromEntries((result.faceBlendshapes[0]?.categories ?? []).map(shape => [shape.categoryName, clamp(shape.score)])) };
+    shapes: Object.fromEntries((result.faceBlendshapes[0]?.categories ?? []).map(shape => [shape.categoryName, result.signedShapes ? clamp(shape.score, -2, 2) : clamp(shape.score)])) };
 }
 const angleDelta = (value: number, neutral: number) => ((value - neutral + 540) % 360) - 180;
 export function mapFace(face: RawFace, neutral: RawFace | null, options: TrackingOptions): Record<string, number> {

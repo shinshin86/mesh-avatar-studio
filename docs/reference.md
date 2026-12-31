@@ -329,6 +329,29 @@ The camera is optional. Turn on only the microphone and the avatar keeps its idl
 the camera the mouth keeps one shape and changes only how far it opens; drawn mouth images
 are still used when the project has them.
 
+### Choosing a face tracker
+
+Live and Player start with MediaPipe. In **Camera → Face tracking**, choose **GNM
+(experimental)** before starting the camera or while it runs. The first start loads
+about 45 MB from the site and requires hardware WebGPU. The panel shows average
+processing time per frame. Calibrate again after switching trackers.
+
+For local use, run `npm run fetch:gnm` before starting Studio or building the site.
+Only this command contacts Hugging Face for the model. It verifies the size and SHA-256.
+The browser loads all tracking files from the same origin. A build without the model
+omits the GNM files. See [GNM and LiteRT.js notices](../vendor/gnm/README.md) (Apache-2.0).
+
+GNM estimates horizontal gaze. Vertical gaze, cheek squint, mouth closure, funnel and
+stretch stay neutral. Body tracking pauses until you return to MediaPipe.
+
+If WebGPU is unavailable, files are missing, loading fails or takes over 60 seconds,
+the startup accuracy check fails, or the device or tracker fails during use, the
+camera stays on and the panel explains why it switched to MediaPipe. The same happens
+if 30 tracking frames average more than 66.7 ms each, excluding the first 10 tracking
+frames and time spent finding the face again.
+Browsers without WebAssembly relaxed SIMD also switch back to MediaPipe on load because
+the site does not serve the LiteRT.js compatibility WASM binary.
+
 ### Full-body tracking (experimental)
 
 **Track body movement (experimental)** is off by default. While it is off, Live tracks only
@@ -466,6 +489,11 @@ upgrading it.
 
 ### Troubleshooting
 
+- **GNM switches back to MediaPipe**: check the displayed reason. For missing files,
+  run `npm run fetch:gnm` locally and rebuild if serving static files. A hosted Player
+  needs a site build that includes the model. For GPU errors, check browser hardware
+  acceleration and WebGPU support. For slow tracking, close other GPU-heavy applications.
+  If the accuracy check fails, use MediaPipe.
 - **No camera image**: allow camera access when the browser asks. On macOS, also check
   System Settings → Privacy & Security → Camera for your browser. Chrome is recommended.
 - **Movement is too small or jittery**: raise **Sensitivity**, or raise **Smoothing**.

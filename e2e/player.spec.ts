@@ -1,3 +1,4 @@
+import { checkGnm } from './gnm';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 import { readFile } from 'node:fs/promises';
@@ -208,5 +209,12 @@ test('player lists custom expressions from an uploaded avatar after the eight bu
   await expect(section.locator('.expression-on')).toHaveText('Starry eyes');
   await page.locator('body').press('1');
   await expect(section.locator('.expression-on')).toHaveCount(0);
+  expect(outside).toEqual([]);
+});
+
+test('GNM loads on demand and returns to MediaPipe on accuracy failure', async ({ page, context }) => {
+  const outside = await guardNetwork(context);
+  await fakeTracking(page);
+  await checkGnm(page, async () => { await page.goto(`${site}play/`); await ready(page, 'Miko (sample)'); }, false);
   expect(outside).toEqual([]);
 });

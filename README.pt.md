@@ -247,6 +247,11 @@ escolha **Open avatar window** (Chrome ou Edge) e adicione essa janela ao OBS co
 Janela**, usando fundo verde e um filtro Chroma Key. Transparência, Fonte Navegador do OBS e troca
 de expressões por outros apps exigem a página Live do Studio.
 
+Na página Live do Studio (**Acompanhamento do rosto**) e no Player (**Face tracking**), o padrão é o
+MediaPipe. Escolha **GNM (experimental)** para testar o Google GNM com WebGPU (cerca de 45 MB no
+primeiro uso). Para usar na sua máquina, execute antes `npm run fetch:gnm`. O [modelo GNM e o LiteRT.js](vendor/gnm/README.md)
+usam a Licença Apache 2.0.
+
 ## Runtime nativo experimental
 
 O [guia da versão nativa](native/README.md) apresenta um runtime em Rust, um renderizador de PNG e
@@ -287,7 +292,7 @@ personagem do AITuber OnAir, © Yuki Shindo (AITuber OnAir), e suas imagens são
 usadas e modificadas como parte das suas próprias obras, mas não redistribuídas sozinhas nem como
 coleção de materiais. Este projeto não é um produto oficial do AITuber OnAir.
 
-O acompanhamento do rosto e o acompanhamento experimental do corpo usam o
+O acompanhamento padrão do rosto e o acompanhamento experimental do corpo usam o
 [MediaPipe](https://github.com/google-ai-edge/mediapipe) (`@mediapipe/tasks-vision` e os modelos Face
 Landmarker e Pose Landmarker lite em `vendor/mediapipe/`), © The MediaPipe Authors, sob a Licença
 Apache 2.0. Veja [vendor/mediapipe/LICENSE](vendor/mediapipe/LICENSE).
