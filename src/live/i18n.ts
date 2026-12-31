@@ -128,6 +128,12 @@ const liveZh: typeof liveEn = {
   presetHint: '“保存”会把当前光照存入该栏位。在此页面操作时，可用 Shift+1–8 应用预设。其他应用可附上与表情相同的令牌，向下方 URL 发送 {"preset": 1}。',
 };
 const livePt: typeof liveEn = {
+  faceEngine: 'Acompanhamento do rosto', mediaPipe: 'MediaPipe (padrão)', gnm: 'GNM (experimental)',
+  gnmHint: 'O Google GNM carrega cerca de 45 MB e precisa de WebGPU. O olhar não se move para cima nem para baixo.',
+  gnmTime: 'Média por quadro: {ms} ms', gnmStarting: 'Carregando GNM…', gnmBody: 'O acompanhamento do corpo precisa do MediaPipe.',
+  gnmFallback: 'Voltamos para o MediaPipe.', gpu: 'O GNM precisa de WebGPU com aceleração de hardware.',
+  missing: 'Faltam os arquivos do GNM. Execute npm run fetch:gnm.', gnmMissingSite: 'Este site não oferece o GNM.',
+  load: 'Não deu para carregar o GNM.', accuracy: 'O GNM não passou no teste de precisão.', slow: 'O GNM ficou abaixo de 15 fps.', runtime: 'O GNM parou de repente.',
   title: 'Live', back: 'Voltar ao editor', camera: 'Câmera', device: 'Aparelho', defaultDevice: 'Aparelho padrão',
   start: 'Ligar câmera', stop: 'Desligar câmera', calibrate: 'Calibrar', calibrated: 'Pose neutra salva',
   calibrateHint: 'Olhe direto para a câmera, olhos relaxados e boca fechada, depois calibre.',

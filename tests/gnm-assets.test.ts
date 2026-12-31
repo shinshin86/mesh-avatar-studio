@@ -27,13 +27,13 @@ test.each([true, false])('emit complete GNM assets or none with model present = 
   if (present) {
     await mkdir(vendor, { recursive: true });
     await mkdir(wasm, { recursive: true });
-    for (const name of ['model.tflite', 'LICENSE', 'LICENSE-LiteRT', 'README.md']) await writeFile(join(vendor, name), name);
+    for (const name of ['model.tflite', 'LICENSE', 'LICENSE-LiteRT', 'THIRD_PARTY_NOTICES-LiteRT.txt', 'README.md']) await writeFile(join(vendor, name), name);
     for (const ext of ['js', 'wasm']) await writeFile(join(wasm, 'litert_wasm_internal.' + ext), ext);
   }
   const result = await build({ root, configFile: false, logLevel: 'silent', plugins: [gnmAssets(root)],
     build: { write: false, rollupOptions: { input: entry } } });
   if (Array.isArray(result) || !('output' in result)) throw new Error('Expected one bundle');
   const names = result.output.map(file => file.fileName).filter(name => name.startsWith('gnm/'));
-  expect(names.sort()).toEqual(present ? ['gnm/LICENSE', 'gnm/LICENSE-LiteRT', 'gnm/README.md', 'gnm/gnm-worker.js',
+  expect(names.sort()).toEqual(present ? ['gnm/LICENSE', 'gnm/LICENSE-LiteRT', 'gnm/README.md', 'gnm/THIRD_PARTY_NOTICES-LiteRT.txt', 'gnm/gnm-worker.js',
     'gnm/litert_wasm_internal.js', 'gnm/litert_wasm_internal.wasm', 'gnm/model.tflite'] : []);
 });

@@ -44,6 +44,8 @@ Reference coordinates come from the MediaPipe Authors'
 The runtime pins `@litertjs/core` to **2.6.0**. The npm package includes neither a LICENSE
 file nor a list of third-party notices. [LICENSE-LiteRT](LICENSE-LiteRT) comes from
 [LiteRT on GitHub](https://github.com/google-ai-edge/LiteRT/blob/main/LICENSE)
-(Apache-2.0). The inventory of third-party components in the WASM binary remains unverified.
+(Apache-2.0). [THIRD_PARTY_NOTICES-LiteRT.txt](THIRD_PARTY_NOTICES-LiteRT.txt) lists the
+third-party components identified in the WASM binary, with their licenses. We compiled it
+ourselves, so it may be incomplete. Rebuild the list when upgrading.
 Before upgrading, compare GPU landmarks with CPU output again, check the startup diagnostic
 coordinates, and inspect the scripts and network requests for telemetry or external assets.

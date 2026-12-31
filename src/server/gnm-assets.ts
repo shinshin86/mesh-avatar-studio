@@ -19,7 +19,7 @@ async function bundleWorker(root: string) {
 export function gnmAssets(root: string, prefix = '/'): Plugin {
   const model = resolve(root, 'vendor/gnm/model.tflite');
   const files = new Map<string, () => Promise<string | Buffer>>([['gnm-worker.js', () => bundleWorker(root)]]);
-  for (const name of ['model.tflite', 'LICENSE', 'LICENSE-LiteRT', 'README.md'])
+  for (const name of ['model.tflite', 'LICENSE', 'LICENSE-LiteRT', 'THIRD_PARTY_NOTICES-LiteRT.txt', 'README.md'])
     files.set(name, () => readFile(resolve(root, 'vendor/gnm', name)));
   for (const name of ['litert_wasm_internal.js', 'litert_wasm_internal.wasm'])
     files.set(name, () => readFile(resolve(root, 'node_modules/@litertjs/core/wasm', name)));
